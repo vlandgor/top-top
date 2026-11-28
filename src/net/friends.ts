@@ -12,7 +12,11 @@ import { A, onAccount } from "./account";
 // other one on the same channel so their list reloads at once.
 // ---------------------------------------------------------------------------
 export type FriendKind = "friend" | "incoming" | "outgoing";
-export interface Friend { id: string; name: string; kind: FriendKind; since: string; lastSeen: string }
+export interface Friend {
+  id: string; name: string; kind: FriendKind; since: string; lastSeen: string;
+  /** a test bot (codes TEST22 / 33 / 44): always online, joins your lobby when invited */
+  botSkill?: "easy" | "normal" | "hard" | null;
+}
 /** what a player is doing, as their game tells everyone online */
 export type Activity = "menus" | "solo" | "room";
 export type AddResult = "sent" | "accepted" | "already" | "pending" | "not_found" | "self" | "limit" | "error";
@@ -33,14 +37,18 @@ function changed(){ for (const fn of listeners) fn(); }
 export function groupFriends(list: Friend[], online: Map<string, Activity>){
   const byName = (a: Friend, b: Friend) => a.name.localeCompare(b.name);
   const friends = list.filter(f => f.kind === "friend");
+  const isOn = (f: Friend) => online.has(f.id) || !!f.botSkill;
   return {
     incoming: list.filter(f => f.kind === "incoming").sort((a, b) => b.since.localeCompare(a.since)),
-    online: friends.filter(f => online.has(f.id)).sort(byName),
+    online: friends.filter(isOn).sort(byName),
     // offline: the most recently seen first
-    offline: friends.filter(f => !online.has(f.id)).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen)),
+    offline: friends.filter(f => !isOn(f)).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen)),
     outgoing: list.filter(f => f.kind === "outgoing").sort(byName),
   };
 }
+
+/** friends online now, test bots included */
+export const isOnline = (f: Friend) => F.online.has(f.id) || !!f.botSkill;
 
 /** requests waiting for you: the badge on the Friends tab */
 export const incomingCount = () => F.list.filter(f => f.kind === "incoming").length;
@@ -50,8 +58,8 @@ export async function loadFriends(){
   if (!A.profile) return;
   const { data, error } = await backend().rpc("my_friends");
   if (error) { console.warn("[friends]", error); return; }
-  F.list = (data as { id: string; name: string; kind: FriendKind; since: string; last_seen: string }[])
-    .map(r => ({ id: r.id, name: r.name, kind: r.kind, since: r.since, lastSeen: r.last_seen }));
+  F.list = (data as { id: string; name: string; kind: FriendKind; since: string; last_seen: string; bot_skill?: Friend["botSkill"] }[])
+    .map(r => ({ id: r.id, name: r.name, kind: r.kind, since: r.since, lastSeen: r.last_seen, botSkill: r.bot_skill ?? null }));
   F.loaded = true;
   changed();
 }

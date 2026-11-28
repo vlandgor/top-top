@@ -20,6 +20,10 @@ describe("friends list", () => {
   it("puts requests first, newest on top", () => expect(g.incoming.map(x => x.name)).toEqual(["Oksana", "Theo"]));
   it("lists friends online by name", () => expect(g.online.map(x => x.name)).toEqual(["mira", "Sam"]));
   it("lists friends offline, the most recently seen first", () => expect(g.offline.map(x => x.name)).toEqual(["Ivan"]));
+  it("counts test bots as online", () => {
+    const b = groupFriends([...list, { ...f("9", "Juno", "friend"), botSkill: "normal" }], online);
+    expect(b.online.map(x => x.name)).toEqual(["Juno", "mira", "Sam"]);
+  });
   it("keeps requests you sent apart, even if that player is online", () => expect(g.outgoing.map(x => x.name)).toEqual(["Lena"]));
 });
 

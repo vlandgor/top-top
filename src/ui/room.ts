@@ -16,7 +16,8 @@ import { $, goLevels, goModes, screenOn, setAccent, show, toast } from "./menus"
 // ROOM UI — the co-op lobby, the in-room HUD and the results screen.
 //   main menu -> Co-op lobby (you + 3 slots for bots) -> game modes -> levels (the same
 //   screens as solo, in co-op: menus.ts) -> countdown -> play -> results
-// The lobby is where online play will plug in later: an open slot becomes a friend's seat.
+// The lobby is where online play plugs in: an invited friend takes an open seat. For now only
+// test bots answer invites; they play through the game's own bot at their skill.
 // ---------------------------------------------------------------------------
 
 /** what tapping an open / bot slot cycles through */
@@ -25,15 +26,35 @@ const CYCLE: ("open" | SkillId)[] = ["open", "easy", "normal", "hard"];
  *  Regular, Pro (i18n: skill.<id>) */
 const skillName = (k: SkillId) => t(`skill.${k}`);
 
-/** the three slots after yours: "open" or a bot's skill. One Regular bot to begin with */
-let others: ("open" | SkillId)[] = loadSlots();
+/** a friend in a seat; for now only test bots can be invited, played by the game's own bot */
+interface FriendSeat { friend: string; name: string; skill: SkillId }
+type Seat = "open" | SkillId | FriendSeat;
+const isFriend = (s: Seat): s is FriendSeat => typeof s === "object";
+const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+/** the three slots after yours: open, a bot, or a friend. One Regular bot to begin with */
+let others: Seat[] = loadSlots();
 function loadSlots(): ("open" | SkillId)[] {
   const s = save.roomSlots;
   return s?.length === 3 && s.every(x => CYCLE.includes(x as never)) ? s as ("open" | SkillId)[] : ["normal", "open", "open"];
 }
 
 function slots(): Slot[] {
-  return [{ kind: "you", skill: "normal" }, ...others.map(o => o === "open" ? { kind: "open", skill: "normal" } as Slot : { kind: "bot", skill: o } as Slot)];
+  return [{ kind: "you", skill: "normal" }, ...others.map((o): Slot =>
+    o === "open" ? { kind: "open", skill: "normal" } : isFriend(o) ? { kind: "bot", skill: o.skill, name: o.name } : { kind: "bot", skill: o })];
+}
+/** the lobby as it is kept in the save: a friend's seat is kept as a bot of their skill */
+function keepSlots(){ save.roomSlots = others.map(o => isFriend(o) ? o.skill : o); writeSave(); }
+
+/** a friend accepted an invite: they take the first open seat, or a plain bot's */
+export function joinTeam(friend: string, name: string, skill: SkillId): "joined" | "already" | "full" {
+  if (others.some(o => isFriend(o) && o.friend === friend)) return "already";
+  let i = others.indexOf("open");
+  if (i < 0) i = others.findIndex(o => !isFriend(o));
+  if (i < 0) return "full";
+  others[i] = { friend, name, skill };
+  keepSlots();
+  return "joined";
 }
 /** how many are in the team the lobby has set up */
 export const teamSize = () => 1 + others.filter(o => o !== "open").length;
@@ -83,12 +104,15 @@ function renderSlots(){
     b.className = "slot " + s.kind;
     b.style.setProperty("--c", s.kind === "open" ? "#3e504d" : colorOf(i));
     b.innerHTML = s.kind === "you" ? `<i></i><b>${t("coop.you")}</b><small>${t("coop.thisPhone")}</small>`
+      : s.kind === "bot" && s.name ? `<i></i><b>${esc(s.name)}</b><small>${t("coop.friend", { skill: skillName(s.skill) })}</small>`
       : s.kind === "bot" ? `<i></i><b>${t("coop.bot")}</b><small>${skillName(s.skill)}</small>`
       : `<i></i><b>${t("coop.open")}</b><small>${t("coop.addBot")}</small>`;
     if (i > 0) b.onclick = () => {
       sfx("click");
-      others[i - 1] = CYCLE[(CYCLE.indexOf(others[i - 1]) + 1) % CYCLE.length];
-      save.roomSlots = others.slice(); writeSave();
+      // a friend's seat empties; a bot's cycles open -> Rookie -> Regular -> Pro
+      const o = others[i - 1];
+      others[i - 1] = isFriend(o) ? "open" : CYCLE[(CYCLE.indexOf(o) + 1) % CYCLE.length];
+      keepSlots();
       renderSlots();
     };
     box.appendChild(b);
@@ -98,7 +122,7 @@ function renderSlots(){
 
 /** the right side of the lobby: who's in, what that means, and the way to the games */
 function renderTeam(){
-  const n = teamSize(), bots = others.filter(o => o !== "open") as SkillId[];
+  const n = teamSize(), bots = others.filter(o => o !== "open").map(o => isFriend(o) ? o.skill : o);
   $("lbTitle").textContent = n < 2 ? t("coop.justYou") : t("coop.nPlayers", { n });
   const skills = [...new Set(bots)];
   const who = !bots.length ? t("coop.needBot") : tn("coop.withBots", bots.length, { list: listOf(bots.map(skillName)) });
@@ -179,7 +203,7 @@ function onOver(){
     : `${fmt(r.tick)} · ${lives}` + (best === r.tick ? ` · ${t("coop.teamBest")}` : best ? ` · ${t("coop.best", { t: fmt(best) })}` : "");
   $("roPlayers").innerHTML = M.slots.map((s, i) => {
     const p = r.pairs[i];
-    const name = s.kind === "you" ? t("coop.you") : t("coop.botSkill", { skill: skillName(s.skill) });
+    const name = s.kind === "you" ? t("coop.you") : s.name ? esc(s.name) : t("coop.botSkill", { skill: skillName(s.skill) });
     const falls = tn("coop.falls", p.deaths);
     const line = survival ? falls : `${tn("coop.lights", p.got)} · ${falls}`;
     return `<div style="--c:${PLAYER_COLORS[i]}"><b>${name}</b><span>${line}</span></div>`;

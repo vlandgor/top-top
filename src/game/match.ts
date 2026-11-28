@@ -19,7 +19,8 @@ import { TICK_MS, type SwingAnim } from "./session";
 // ---------------------------------------------------------------------------
 
 export type SlotKind = "you" | "bot" | "open";
-export interface Slot { kind: SlotKind; skill: SkillId }
+/** a bot slot can be a friend: their name shows in the lobby and the results */
+export interface Slot { kind: SlotKind; skill: SkillId; name?: string }
 
 /** each player's colour, in slot order. The local player is always the first, in the game's teal */
 export const PLAYER_COLORS = ["#19e3c8", "#ffd23f", "#ff5ce1", "#8dff5a"];

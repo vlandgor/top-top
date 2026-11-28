@@ -1,8 +1,9 @@
 import { sfx } from "../audio/audio";
 import { ago, t, type Key } from "../i18n";
 import { A, connect, onAccount } from "../net/account";
-import { addFriend, answerFriend, F, groupFriends, incomingCount, onFriends, removeFriend, type Activity, type AddResult, type Friend } from "../net/friends";
+import { addFriend, answerFriend, F, groupFriends, incomingCount, isOnline, onFriends, removeFriend, type Activity, type AddResult, type Friend } from "../net/friends";
 import { $ } from "./menus";
+import { goLobby, joinTeam } from "./room";
 
 // ---------------------------------------------------------------------------
 // FRIENDS TAB — one list with the action on each row: requests to accept or decline, friends
@@ -56,6 +57,7 @@ function renderList(){
   if (g.online.length) {
     h += head(t("fr.online"), g.online.length);
     for (const f of g.online) {
+      if (f.botSkill) { h += row(f, t("fr.bot", { skill: t(`skill.${f.botSkill}`) }), "on", friendEnd(f, true), "tap"); continue; }
       const a = F.online.get(f.id) ?? "menus";
       h += row(f, t(ACTIVITY[a]), a === "menus" ? "on" : "busy", friendEnd(f, true), "tap");
     }
@@ -87,7 +89,7 @@ function renderSub(){
   if (!active) return;
   const friends = F.list.filter(f => f.kind === "friend");
   $("mSub").textContent = A.profile && friends.length
-    ? t("fr.count", { a: friends.filter(f => F.online.has(f.id)).length, b: friends.length })
+    ? t("fr.count", { a: friends.filter(isOnline).length, b: friends.length })
     : t("tab.friends.sub");
 }
 
@@ -120,8 +122,15 @@ async function send(){
 async function act(what: string, id: string){
   const f = F.list.find(x => x.id === id);
   if (what === "retry") { connect(); return; }
-  if (what === "invite") { msg = { text: t("fr.inviteSoon"), tone: "" }; renderSide(); return; }
   if (!f) return;
+  if (what === "invite") {
+    // test bots answer at once and take a seat in the lobby; people need online play first
+    if (!f.botSkill) { msg = { text: t("fr.inviteSoon"), tone: "" }; renderSide(); return; }
+    const r = joinTeam(f.id, f.name, f.botSkill);
+    if (r === "joined") { goLobby(); return; }
+    msg = { text: t(r === "already" ? "fr.inTeam" : "fr.teamFull", { name: f.name }), tone: "bad" };
+    renderSide(); return;
+  }
   if (what === "accept") await answerFriend(id, true);
   else if (what === "decline") await answerFriend(id, false);
   else if (what === "cancel") await removeFriend(id);

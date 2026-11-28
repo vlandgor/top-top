@@ -255,7 +255,13 @@ action on each row, and your code beside it.
 - **Beside it:** your friend code with Copy (and Share where the phone offers it), and **Add by
   code**: six characters, letters and digits without 0 / O / 1 / I. Adding someone who already
   asked you makes you friends at once. The line under it says what happened.
-- **Invite** says that inviting into your team comes with online play, which is next.
+- **Invite** puts a test bot into the lobby's first open seat (or a plain bot's), under its own
+  name, and opens the lobby; tapping that seat frees it. For people it says that inviting into
+  your team comes with online play, which is next.
+- **Test bots** (until there is a second phone to test with): **Pip** (Rookie, code `TEST22`),
+  **Juno** (Regular, `TEST33`) and **Bolt** (Pro, `TEST44`). Anyone can add them; they accept at
+  once, always show online, and in a room the game's own bot plays them at their skill. Remove
+  them before release.
 - **In the database:** `friend_links`, one row per pair (pending or accepted). Every change goes
   through functions that check who is asking (`add_friend`, `answer_friend`, `remove_friend`,
   `my_friends`); a player can have at most 50 requests waiting.
