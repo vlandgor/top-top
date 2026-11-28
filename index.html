@@ -37,6 +37,8 @@
          Play: multiplayer on top, the solo modes below. Boots: the skins and the chosen pair.
          Friends: one list with the action on each row, your code and add-by-code beside it.
          Settings: its sections on the left, the open one on the right. Awards is still to come -->
+    <!-- an invite to play (or why a team ended), over whichever menu is showing (invites.ts) -->
+    <div id="inviteBar" hidden><span id="ibText"></span><button class="fpill fill" id="ibJoin"></button><button class="fpill text" id="ibLater"></button></div>
     <section class="screen" id="sMenu">
       <nav class="rail">
         <div class="rlogo">TOP<br>TOP</div>
@@ -168,7 +170,7 @@
       <div class="split">
         <div id="slotList">
           <div id="slots"></div>
-          <div class="hint" data-i18n="coop.tapSeat">Tap a seat to add a bot or change its skill.</div>
+          <div class="hint" id="lobbyHint" data-i18n="coop.tapSeat">Tap a seat to add a bot or change its skill.</div>
         </div>
         <div id="lobbyInfo">
           <canvas id="lobbyFloor"></canvas>

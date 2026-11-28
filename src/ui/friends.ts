@@ -3,7 +3,7 @@ import { ago, t, type Key } from "../i18n";
 import { A, connect, onAccount } from "../net/account";
 import { addFriend, answerFriend, F, groupFriends, incomingCount, isOnline, onFriends, removeFriend, type Activity, type AddResult, type Friend } from "../net/friends";
 import { $ } from "./menus";
-import { goLobby, joinTeam } from "./room";
+import { goLobby, inviteToTeam, joinTeam } from "./room";
 
 // ---------------------------------------------------------------------------
 // FRIENDS TAB — one list with the action on each row: requests to accept or decline, friends
@@ -124,10 +124,9 @@ async function act(what: string, id: string){
   if (what === "retry") { connect(); return; }
   if (!f) return;
   if (what === "invite") {
-    // test bots answer at once and take a seat in the lobby; people need online play first
-    if (!f.botSkill) { msg = { text: t("fr.inviteSoon"), tone: "" }; renderSide(); return; }
-    const r = joinTeam(f.id, f.name, f.botSkill);
-    if (r === "joined") { goLobby(); return; }
+    // test bots take a seat at once; a person's seat waits for them to accept
+    const r = f.botSkill ? joinTeam(f.id, f.name, f.botSkill) : inviteToTeam(f.id, f.name);
+    if (r === "joined" || r === "invited") { goLobby(); return; }
     msg = { text: t(r === "already" ? "fr.inTeam" : "fr.teamFull", { name: f.name }), tone: "bad" };
     renderSide(); return;
   }

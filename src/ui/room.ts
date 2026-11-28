@@ -10,57 +10,87 @@ import { drawLobbyFloor } from "../render/draw";
 import { ACCENT } from "../render/theme";
 import { save, writeSave } from "../storage/save";
 import { levelHint, levelName, listOf, t, tn } from "../i18n";
-import { $, goLevels, goModes, screenOn, setAccent, show, toast } from "./menus";
+import { A } from "../net/account";
+import { INVITE_MS, invite, leave, myId, onHosting, onParty, P, publishLobby, uninvite, type SeatWire } from "../net/party";
+import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, toast } from "./menus";
 
 // ---------------------------------------------------------------------------
 // ROOM UI — the co-op lobby, the in-room HUD and the results screen.
-//   main menu -> Co-op lobby (you + 3 slots for bots) -> game modes -> levels (the same
-//   screens as solo, in co-op: menus.ts) -> countdown -> play -> results
-// The lobby is where online play plugs in: an invited friend takes an open seat. For now only
-// test bots answer invites; they play through the game's own bot at their skill.
+//   main menu -> Co-op lobby (you + 3 seats) -> game modes -> levels (the same screens as solo,
+//   in co-op: menus.ts) -> countdown -> play -> results
+// The lobby is also where friends play together (net/party.ts). Whoever invites is the host:
+// their lobby is the team, and invited friends take its seats. A guest sees the host's lobby
+// and waits for the game. Test bots (codes TEST22 / 33 / 44) take a seat at once and play
+// through the game's own bot at their skill.
 // ---------------------------------------------------------------------------
 
-/** what tapping an open / bot slot cycles through */
+/** what tapping an open / bot seat cycles through */
 const CYCLE: ("open" | SkillId)[] = ["open", "easy", "normal", "hard"];
 /** bots are teammates, so their skill reads as experience rather than difficulty: Rookie,
  *  Regular, Pro (i18n: skill.<id>) */
 const skillName = (k: SkillId) => t(`skill.${k}`);
-
-/** a friend in a seat; for now only test bots can be invited, played by the game's own bot */
-interface FriendSeat { friend: string; name: string; skill: SkillId }
-type Seat = "open" | SkillId | FriendSeat;
-const isFriend = (s: Seat): s is FriendSeat => typeof s === "object";
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-/** the three slots after yours: open, a bot, or a friend. One Regular bot to begin with */
+/** a test bot friend, a friend playing on their own phone, or a friend who hasn't answered yet */
+interface BotFriend { friend: string; name: string; skill: SkillId }
+interface Person { player: string; name: string }
+interface Invited { invited: string; name: string; at: number }
+type Seat = "open" | SkillId | BotFriend | Person | Invited;
+const isObj = (s: Seat): s is BotFriend | Person | Invited => typeof s === "object";
+const isBotFriend = (s: Seat): s is BotFriend => isObj(s) && "friend" in s;
+const isPerson = (s: Seat): s is Person => isObj(s) && "player" in s;
+const isInvited = (s: Seat): s is Invited => isObj(s) && "invited" in s;
+/** a seat a newcomer may take: an open one, or a plain bot's */
+const takeable = (s: Seat) => !isObj(s);
+const seatOf = (s: Seat) => isBotFriend(s) ? s.friend : isPerson(s) ? s.player : isInvited(s) ? s.invited : "";
+
+/** the three seats after yours (your own lobby, also when hosting). One Regular bot to begin with */
 let others: Seat[] = loadSlots();
-function loadSlots(): ("open" | SkillId)[] {
+function loadSlots(): Seat[] {
   const s = save.roomSlots;
-  return s?.length === 3 && s.every(x => CYCLE.includes(x as never)) ? s as ("open" | SkillId)[] : ["normal", "open", "open"];
+  return s?.length === 3 && s.every(x => CYCLE.includes(x as never)) ? s as Seat[] : ["normal", "open", "open"];
+}
+/** the lobby as it is kept in the save: a bot friend is kept as a bot of their skill, people not at all */
+function keepSlots(){
+  save.roomSlots = others.map(o => isBotFriend(o) ? o.skill : isObj(o) ? "open" : o);
+  writeSave();
 }
 
+/** one seat as the lobby shows it, mine or the host's */
+interface View { kind: "you" | "host" | "bot" | "botFriend" | "person" | "invited" | "open"; name?: string; skill?: SkillId }
+
+/** what this phone's lobby shows: its own seats, or the host's when you are a guest */
+function view(): View[] {
+  if (P.role === "guest") {
+    const me = myId();
+    return P.seats.map((s, i): View => s.k === "player" ? { kind: s.id === me ? "you" : i === 0 ? "host" : "person", name: s.name }
+      : s.k === "invited" ? { kind: "invited", name: s.name }
+      : s.k === "bot" ? (s.name ? { kind: "botFriend", name: s.name, skill: s.skill } : { kind: "bot", skill: s.skill })
+      : { kind: "open" });
+  }
+  return [{ kind: "you" }, ...others.map((o): View =>
+    o === "open" ? { kind: "open" }
+    : isBotFriend(o) ? { kind: "botFriend", name: o.name, skill: o.skill }
+    : isPerson(o) ? { kind: "person", name: o.name }
+    : isInvited(o) ? { kind: "invited", name: o.name }
+    : { kind: "bot", skill: o })];
+}
+const playing = (v: View) => v.kind !== "open" && v.kind !== "invited";
+
+/** the team for a room: you, bots (friends' too) and, for now, nobody from another phone */
 function slots(): Slot[] {
   return [{ kind: "you", skill: "normal" }, ...others.map((o): Slot =>
-    o === "open" ? { kind: "open", skill: "normal" } : isFriend(o) ? { kind: "bot", skill: o.skill, name: o.name } : { kind: "bot", skill: o })];
-}
-/** the lobby as it is kept in the save: a friend's seat is kept as a bot of their skill */
-function keepSlots(){ save.roomSlots = others.map(o => isFriend(o) ? o.skill : o); writeSave(); }
-
-/** a friend accepted an invite: they take the first open seat, or a plain bot's */
-export function joinTeam(friend: string, name: string, skill: SkillId): "joined" | "already" | "full" {
-  if (others.some(o => isFriend(o) && o.friend === friend)) return "already";
-  let i = others.indexOf("open");
-  if (i < 0) i = others.findIndex(o => !isFriend(o));
-  if (i < 0) return "full";
-  others[i] = { friend, name, skill };
-  keepSlots();
-  return "joined";
+    isBotFriend(o) ? { kind: "bot", skill: o.skill, name: o.name }
+    : typeof o === "string" && o !== "open" ? { kind: "bot", skill: o }
+    : { kind: "open", skill: "normal" })];
 }
 /** how many are in the team the lobby has set up */
-export const teamSize = () => 1 + others.filter(o => o !== "open").length;
-/** the colour each slot will play in: filled slots take the colours in order */
-function colorOf(slotIndex: number): string {
-  const filled = slots().slice(0, slotIndex + 1).filter(s => s.kind !== "open").length;
+export const teamSize = () => view().filter(playing).length;
+/** people on other phones in your team (online play comes in the next step) */
+const remotes = () => P.role === "guest" || others.some(o => isPerson(o) || isInvited(o));
+/** the colour each seat will play in: filled seats take the colours in order */
+function colorOf(i: number): string {
+  const filled = view().slice(0, i + 1).filter(playing).length;
   return PLAYER_COLORS[Math.max(0, filled - 1)];
 }
 const fmt = (ticks: number) => t("secs", { n: (ticks * TICK_MS / 1000).toFixed(1) });
@@ -89,6 +119,62 @@ export function roomGoal(def: LevelDef): string {
   }
 }
 
+// ---- hosting: the seats as everyone sees them ------------------------------------------------
+function wire(): SeatWire[] {
+  return [{ k: "player", id: myId(), name: A.profile?.name ?? "" }, ...others.map((o): SeatWire =>
+    o === "open" ? { k: "open" }
+    : isBotFriend(o) ? { k: "bot", skill: o.skill, name: o.name }
+    : isPerson(o) ? { k: "player", id: o.player, name: o.name }
+    : isInvited(o) ? { k: "invited", id: o.invited, name: o.name }
+    : { k: "bot", skill: o })];
+}
+/** after any change to the seats: keep them, tell the team, redraw */
+function seatsChanged(){
+  keepSlots();
+  if (P.role === "host") publishLobby(wire());
+  if (screenOn("sRoom")) renderSlots();
+}
+/** the first seat a newcomer can take, or -1 */
+const freeSeat = () => { const i = others.indexOf("open"); return i >= 0 ? i : others.findIndex(takeable); };
+
+/** a friend accepted an invite (a test bot answers at once): they take the first open seat, or a plain bot's */
+export function joinTeam(friend: string, name: string, skill: SkillId): "joined" | "already" | "full" {
+  if (P.role === "guest") leave();
+  if (others.some(o => seatOf(o) === friend)) return "already";
+  const i = freeSeat();
+  if (i < 0) return "full";
+  others[i] = { friend, name, skill };
+  seatsChanged();
+  return "joined";
+}
+
+/** invite a friend on another phone: their seat waits for them while the invite is open */
+export function inviteToTeam(friend: string, name: string): "invited" | "already" | "full" {
+  if (P.role === "guest") leave();
+  if (others.some(o => seatOf(o) === friend)) return "already";
+  const i = freeSeat();
+  if (i < 0) return "full";
+  invite(friend);
+  others[i] = { invited: friend, name, at: Date.now() };
+  seatsChanged();
+  return "invited";
+}
+
+onHosting({
+  arrived(id, name){
+    const i = others.findIndex(o => seatOf(o) === id);
+    if (i >= 0) { others[i] = { player: id, name }; seatsChanged(); return; }
+    const j = freeSeat();
+    if (j < 0) { publishLobby(wire(), id); return; }
+    others[j] = { player: id, name };
+    seatsChanged();
+  },
+  left(id){
+    const i = others.findIndex(o => (isPerson(o) || isInvited(o)) && seatOf(o) === id);
+    if (i >= 0) { others[i] = "open"; seatsChanged(); }
+  },
+});
+
 // ---- the lobby ------------------------------------------------------------------------------
 export function goLobby(){
   leaveMatch();
@@ -97,44 +183,84 @@ export function goLobby(){
   show("sRoom");
 }
 
+/** what a seat says: the name on top, then what it is */
+function seatText(v: View): [string, string] {
+  switch (v.kind) {
+    case "you": return [t("coop.you"), P.role === "guest" ? t("coop.online") : t("coop.thisPhone")];
+    case "host": return [esc(v.name!), t("coop.host")];
+    case "person": return [esc(v.name!), t("coop.online")];
+    case "invited": return [esc(v.name!), t("coop.invited")];
+    case "botFriend": return [esc(v.name!), t("coop.friend", { skill: skillName(v.skill!) })];
+    case "bot": return [t("coop.bot"), skillName(v.skill!)];
+    default: return [t("coop.open"), P.role === "guest" ? "" : t("coop.addBot")];
+  }
+}
+
 function renderSlots(){
   const box = $("slots"); box.innerHTML = "";
-  slots().forEach((s, i) => {
+  const guest = P.role === "guest";
+  view().forEach((v, i) => {
     const b = document.createElement("button");
-    b.className = "slot " + s.kind;
-    b.style.setProperty("--c", s.kind === "open" ? "#3e504d" : colorOf(i));
-    b.innerHTML = s.kind === "you" ? `<i></i><b>${t("coop.you")}</b><small>${t("coop.thisPhone")}</small>`
-      : s.kind === "bot" && s.name ? `<i></i><b>${esc(s.name)}</b><small>${t("coop.friend", { skill: skillName(s.skill) })}</small>`
-      : s.kind === "bot" ? `<i></i><b>${t("coop.bot")}</b><small>${skillName(s.skill)}</small>`
-      : `<i></i><b>${t("coop.open")}</b><small>${t("coop.addBot")}</small>`;
-    if (i > 0) b.onclick = () => {
-      sfx("click");
-      // a friend's seat empties; a bot's cycles open -> Rookie -> Regular -> Pro
-      const o = others[i - 1];
-      others[i - 1] = isFriend(o) ? "open" : CYCLE[(CYCLE.indexOf(o) + 1) % CYCLE.length];
-      keepSlots();
-      renderSlots();
-    };
+    b.className = "slot " + (v.kind === "you" || v.kind === "host" ? "you" : v.kind === "open" ? "open" : v.kind === "invited" ? "open invited" : "bot");
+    b.style.setProperty("--c", v.kind === "open" || v.kind === "invited" ? "#3e504d" : colorOf(i));
+    const [name, sub] = seatText(v);
+    b.innerHTML = `<i></i><b>${name}</b><small>${sub}</small>`;
+    if (i > 0 && !guest) b.onclick = () => { sfx("click"); tapSeat(i - 1); };
     box.appendChild(b);
   });
+  $("lobbyHint").textContent = guest ? t("coop.hostSets") : t("coop.tapSeat");
   renderTeam();
+}
+
+/** the host (or you, alone) taps a seat: a person can be removed, an invite taken back, a bot friend let go */
+function tapSeat(i: number){
+  const o = others[i];
+  if (isPerson(o)) { if (!confirm(t("coop.removeAsk", { name: o.name }))) return; others[i] = "open"; }
+  else if (isInvited(o)) { uninvite(o.invited); others[i] = "open"; }
+  else if (isBotFriend(o)) others[i] = "open";
+  else others[i] = CYCLE[(CYCLE.indexOf(o) + 1) % CYCLE.length];
+  seatsChanged();
 }
 
 /** the right side of the lobby: who's in, what that means, and the way to the games */
 function renderTeam(){
-  const n = teamSize(), bots = others.filter(o => o !== "open").map(o => isFriend(o) ? o.skill : o);
+  const v = view(), n = teamSize();
+  const bots = v.filter(x => x.kind === "bot" || x.kind === "botFriend").map(x => x.skill!);
+  const people = v.filter(x => x.kind === "person" || x.kind === "host").length;
   $("lbTitle").textContent = n < 2 ? t("coop.justYou") : t("coop.nPlayers", { n });
   const skills = [...new Set(bots)];
-  const who = !bots.length ? t("coop.needBot") : tn("coop.withBots", bots.length, { list: listOf(bots.map(skillName)) });
+  const list = { list: listOf(bots.map(skillName)) };
+  const who = people
+    ? tn("coop.withFriends", people) + (bots.length ? " " + tn("coop.plusBots", bots.length, list) : "")
+    : !bots.length ? t("coop.needBot") : tn("coop.withBots", bots.length, list);
   const what = skills.map(b => t(`skill.${b}.about`)).join(" ");
-  $("lbAbout").textContent = `${who} ${what} ${bots.length ? t("coop.grows") : ""}`.replace(/\s+/g, " ").trim();
+  $("lbAbout").textContent = `${who} ${what} ${n > 1 ? t("coop.grows") : ""}`.replace(/\s+/g, " ").trim();
   $("lbLives").textContent = String(Math.ceil(5 * Math.max(2, n) / 2));
   $("lbCleared").textContent = `${ROOMS.filter(r => save.roomBest?.[bestKey(r.id, n)] !== undefined).length}/${ROOMS.length}`;
   $("lbBots").textContent = String(bots.length);
   const next = $<HTMLButtonElement>("bRoomNext");
-  next.disabled = n < 2;
-  next.textContent = n < 2 ? t("coop.addBotToPlay") : t("coop.chooseGame");
+  next.disabled = n < 2 || remotes();
+  next.textContent = P.role === "guest" ? t("coop.waitHost") : remotes() ? t("coop.onlineNext") : n < 2 ? t("coop.addBotToPlay") : t("coop.chooseGame");
 }
+
+/** leaving the lobby: a guest leaves the team; a host with friends ends it for them, if sure */
+export function lobbyBack(){
+  const friends = others.some(o => isPerson(o) || isInvited(o));
+  if (P.role === "host" && friends && !confirm(t("coop.endAsk"))) return;
+  if (P.role === "host") for (const o of others) if (isInvited(o)) uninvite(o.invited);
+  leave();
+  others = others.map(o => isPerson(o) || isInvited(o) ? "open" : o);
+  keepSlots();
+  goMenu();
+}
+
+// invites that nobody answered free their seat; the team as the host changes it
+setInterval(() => {
+  let changed = false;
+  others = others.map(o => { if (isInvited(o) && Date.now() - o.at > INVITE_MS) { changed = true; return "open"; } return o; });
+  if (changed) seatsChanged();
+}, 2000);
+onParty(() => { if (screenOn("sRoom")) renderSlots(); });
 
 /** every frame: the lobby's floor, with the team standing on it */
 export function drawLobby(){
@@ -151,7 +277,7 @@ export function drawLobby(){
 
 /** play a room with the team from the lobby */
 export function startRoom(def: LevelDef){
-  if (teamSize() < 2) return;
+  if (teamSize() < 2 || remotes()) return;
   startMatch(def, slots());
   enterRoom();
 }
@@ -218,7 +344,8 @@ export function roomLevels(){ const m = M.def?.mode; leaveMatch(); goLevels(m, t
 export function initRoom(){
   M.onOver = onOver;
   const on = (id: string, fn: () => void) => $(id).addEventListener("click", () => { sfx("click"); fn(); });
-  on("bRoomNext", () => { if (teamSize() >= 2) goModes(true); });
+  on("bRoomNext", () => { if (teamSize() >= 2 && !remotes()) goModes(true); });
+  on("bRoomBack", lobbyBack);
   on("bRoomAgain", againRoom);
   on("bRoomLevels", roomLevels);
   on("bRoomLobby", goLobby);

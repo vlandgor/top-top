@@ -15,7 +15,7 @@ import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { levelHint, levelName, t, tn } from "../i18n";
-import { drawLobby, enterRoom, goLobby, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamSize } from "./room";
+import { drawLobby, enterRoom, goLobby, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamSize } from "./room";
 
 // ---------------------------------------------------------------------------
 // MENUS — one overlay, one screen at a time, plus the in-game HUD.
@@ -407,7 +407,7 @@ export function back(): boolean {
   if (screenOn("sModes")) { modesBack(); return true; }
   if (screenOn("sMenu") && tab !== "play") { goMenu(); return true; }
   if (screenOn("sHow")) { goMenu(tab); return true; }
-  if (screenOn("sRoom")) { goMenu(); return true; }
+  if (screenOn("sRoom")) { lobbyBack(); return true; }
   if (screenOn("sRoomOver")) { roomLevels(); return true; }
   return false;
 }
@@ -424,7 +424,6 @@ export function initMenus(){
   on("tBoots", () => goMenu("boots"));
   on("tFriends", () => goMenu("friends"));
   on("bMe", () => goMenu("boots"));
-  on("bRoomBack", goMenu);
   initHowTo();
   on("bHow", openHowTo);
   // How to play closes back to the tab it was opened from

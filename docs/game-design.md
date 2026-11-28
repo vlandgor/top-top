@@ -255,9 +255,9 @@ action on each row, and your code beside it.
 - **Beside it:** your friend code with Copy (and Share where the phone offers it), and **Add by
   code**: six characters, letters and digits without 0 / O / 1 / I. Adding someone who already
   asked you makes you friends at once. The line under it says what happened.
-- **Invite** puts a test bot into the lobby's first open seat (or a plain bot's), under its own
-  name, and opens the lobby; tapping that seat frees it. For people it says that inviting into
-  your team comes with online play, which is next.
+- **Invite** puts the friend into the lobby's first open seat (or a plain bot's) and opens the
+  lobby. A test bot sits down at once under its own name; a person's seat says *Invited ·
+  waiting…* until they join, decline, or a minute passes.
 - **Test bots** (until there is a second phone to test with): **Pip** (Rookie, code `TEST22`),
   **Juno** (Regular, `TEST33`) and **Bolt** (Pro, `TEST44`). Anyone can add them; they accept at
   once, always show online, and in a room the game's own bot plays them at their skill. Remove
@@ -269,7 +269,37 @@ action on each row, and your code beside it.
   (checked every 2 s); a hidden app leaves and stamps *last seen*. After a change, a player
   pokes the other on the same channel so their list reloads at once.
 
-Next: inviting friends into the lobby's open seats, then lockstep online rooms.
+## Online: playing together
+
+No game server: **the host's phone runs the team**, and Supabase Realtime only carries messages
+between the phones (`src/net/party.ts`). Whoever invites is the host.
+
+- **Invite:** a direct message over the online channel. The friend sees a line at the bottom of
+  any menu, *Vlad invites you to play · Join · Not now* (`src/ui/invites.ts`); it waits while
+  they're in a level and runs out after a minute.
+- **The party:** one channel per party (`party:<id>`). Presence says who is there; when a
+  guest arrives, the host seats them (their invited seat, else the first open seat or a plain
+  bot's) and broadcasts the lobby, every seat. If there is no seat, the guest is told the team
+  is full.
+- **The lobby:** the host's lobby is the team, edited as before (bots, skills); tapping a friend
+  offers to remove them, tapping an invited seat takes the invite back. A guest sees the host's
+  lobby (*Vlad · Host*, *You · Online*) read-only, with *Waiting for the host…*.
+- **Leaving:** a guest leaving frees their seat. The host leaving (after *Leave? Your friends go
+  back to playing on their own.*) ends the party; guests are told *The host left the team*.
+- **Not yet:** playing a room together. While friends from other phones are in the team, the
+  host's button says *Playing online comes next*.
+
+### Next: a room together
+
+Pairs never collide, so no phone waits for another:
+- **A shared clock.** The host sends the start time; each phone measures its offset from a few
+  pings, then the same 3-2-1 lands everyone on tick 0 together, so the sentries match.
+- **Your pair is instant.** Your phone runs your pair as it does now and sends each press with
+  its tick. **Other players are replays:** their presses play on your copy of their pair, about
+  100–150 ms behind, which is only cosmetic.
+- **The host decides what is shared:** who got a light, lives lost, the result. Bots run on the
+  host and their presses are sent like a player's.
+- **Drop-outs:** a player gone for ~3 s is taken over by a bot on the host.
 
 ## Still open
 

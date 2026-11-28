@@ -484,3 +484,14 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 #frMsg{font-size:11px;color:var(--dim);line-height:1.35}
 #frMsg.ok{color:var(--teal)}
 #frMsg.bad{color:var(--coral)}
+
+/* ---- the invite bar: one line at the bottom of the menus ---- */
+#inviteBar{position:absolute;z-index:30;left:50%;bottom:calc(var(--inB) + 4px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;
+  max-width:calc(100% - 24px);padding:8px 8px 8px 18px;border-radius:24px;background:#0c1316f2;border:1px solid var(--line);
+  box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 0 1px rgba(25,227,200,.12);font-size:13px;white-space:nowrap}
+#inviteBar[hidden]{display:none}
+#inviteBar b{color:var(--teal)}
+#ibText{overflow:hidden;text-overflow:ellipsis}
+#inviteBar [hidden]{display:none}
+.slot.invited i{animation:ibPulse 1.2s ease-in-out infinite}
+@keyframes ibPulse{50%{opacity:.3}}

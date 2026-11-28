@@ -8,8 +8,9 @@ import { A, onAccount } from "./account";
 // The list lives in the database (friend_links) and every change goes through its functions
 // (add_friend, answer_friend, remove_friend), which check who is asking. Who is online comes
 // from one Realtime presence channel: every player in the game tracks what they are doing
-// (menus, solo, a co-op room) and sees everyone else's. After a change, a player "pokes" the
-// other one on the same channel so their list reloads at once.
+// (menus, solo, a co-op room) and sees everyone else's. The same channel carries direct
+// messages to one player: after a change a player "pokes" the other so their list reloads at
+// once, and invites to play go the same way (party.ts).
 // ---------------------------------------------------------------------------
 export type FriendKind = "friend" | "incoming" | "outgoing";
 export interface Friend {
@@ -94,9 +95,22 @@ let activityOf: () => Activity = () => "menus";
 let tracked: Activity | null = null;
 let visible = true;
 
-function poke(to: string){
-  channel?.send({ type: "broadcast", event: "poke", payload: { to } });
+// ---- direct messages: to one player, over the same channel (invites ride on this) ----------
+type Direct = { to: string; from: string; ev: string; [k: string]: unknown };
+const direct = new Map<string, Set<(m: Direct) => void>>();
+/** listen for one kind of message sent to you */
+export function onDirect(ev: string, fn: (m: Direct) => void){
+  if (!direct.has(ev)) direct.set(ev, new Set());
+  direct.get(ev)!.add(fn);
 }
+/** send a message to one player (if they're online, they get it) */
+export function sendTo(to: string, ev: string, data: Record<string, unknown> = {}){
+  if (!A.profile) return;
+  channel?.send({ type: "broadcast", event: "direct", payload: { ...data, to, from: A.profile.id, ev } });
+}
+
+function poke(to: string){ sendTo(to, "poke"); }
+onDirect("poke", () => loadFriends());
 
 function join(){
   if (channel || !A.profile) return;
@@ -108,7 +122,10 @@ function join(){
       F.online = new Map(Object.entries(state).filter(([id]) => id !== me).map(([id, metas]) => [id, metas[0]?.a ?? "menus"]));
       changed();
     })
-    .on("broadcast", { event: "poke" }, ({ payload }) => { if (payload?.to === me) loadFriends(); })
+    .on("broadcast", { event: "direct" }, ({ payload }) => {
+      const m = payload as Direct;
+      if (m?.to === me) for (const fn of direct.get(m.ev) ?? []) fn(m);
+    })
     .subscribe(status => {
       if (status === "SUBSCRIBED") { tracked = null; syncPresence(); }
     });
