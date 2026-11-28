@@ -225,6 +225,27 @@ switches, **Music** and **Sound effects**, kept in the save (Reset progress keep
   fifth; pickups climb the current chord; the win plays the key's own chord. With the music
   off, effects fall back to fixed pitches and a quiet tick marks the beat.
 
+## Online: account
+
+The first piece of online play. The backend is **Supabase** (project `top-top`, ca-central-1):
+sign-in now, friends and online rooms next. Schema changes live in `supabase/migrations/`.
+
+- **Guest sign-in.** On first start the game signs in anonymously: an account tied to this phone,
+  no email or password. Google, Apple and Play Games sign-in come later and are *linked* to the
+  same account, so nothing is lost. The session is kept apart from the save, so Reset progress
+  keeps the account.
+- **Profile.** The database makes one for every new account: a **name** (Player until changed,
+  2–16 characters) and a 6-character **friend code** (no 0 / O / 1 / I, so it reads aloud
+  cleanly). A player can read and rename only their own profile; the code is fixed.
+- **Never in the way.** The game doesn't wait for the network: offline it plays on and tries
+  again when the phone is back online or the app comes back to the front.
+- **Settings → Account** (the first section): your name (tap to change), your friend code (tap
+  to copy), Guest, and Offline with Try again when the server can't be reached
+  (`src/net/account.ts`, `src/net/backend.ts`).
+
+Next: Friends (add by code, requests, accept / decline, remove), then inviting friends into the
+lobby's open seats, then lockstep online rooms.
+
 ## Still open
 
 - Obstacles from Chick Mates (trees, boxes, gates) are not in yet; the board edge is the only

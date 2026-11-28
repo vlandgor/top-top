@@ -7,6 +7,7 @@ import { mySkin } from "../render/skins";
 import { resetSave, writeSave } from "../storage/save";
 import { $ } from "./menus";
 import { openHowTo } from "./howto";
+import { A, connect, NAME_MAX, NAME_MIN, onAccount, rename } from "../net/account";
 import { deviceLang, lang, langName, LANGS, langSetting, setLang, t, type LangId } from "../i18n";
 
 // ---------------------------------------------------------------------------
@@ -15,7 +16,7 @@ import { deviceLang, lang, langName, LANGS, langSetting, setLang, t, type LangId
 // settings go into the section they belong to, or a new section in SECTIONS.
 // ---------------------------------------------------------------------------
 
-type SectionId = "sound" | "language" | "controls" | "help" | "save" | "about";
+type SectionId = "account" | "sound" | "language" | "controls" | "help" | "save" | "about";
 interface Section { id: SectionId; name: () => string; /** a short value shown in the list */ peek: () => string; body: () => string }
 
 const CHEVRON = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 5l5 5-5 5"/></svg>`;
@@ -36,7 +37,26 @@ function langRow(id: LangId | "auto"){
   return row(title, sub, `<span class="send">${sel ? CHECK : ""}</span>`, "link pick" + (sel ? " sel" : ""), `lang-${id}`);
 }
 
+/** your account: name and friend code once online; while not, why and a retry */
+function accountBody(){
+  const p = A.profile;
+  if (!p) return A.status === "connecting"
+    ? row(t("set.connecting"), "")
+    : row(t("set.offline"), t("set.offlineSub"), `<span class="send">${t("set.retry")}</span>`, "link", "accRetry");
+  return row(t("set.name"), t("set.nameSub"), `<span class="send">${esc(p.name)} ${CHEVRON}</span>`, "link", "accName")
+    + row(t("set.code"), copied ? t("set.copied") : t("set.codeSub"), `<span class="send code">${p.code}</span>`, "link", "accCode")
+    + row(t("set.guest"), t("set.guestSub"))
+    + (A.status === "offline" ? row(t("set.offline"), t("set.offlineSub"), `<span class="send">${t("set.retry")}</span>`, "link", "accRetry") : "");
+}
+const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+let copied = false;
+
 const SECTIONS: Section[] = [
+  {
+    id: "account", name: () => t("set.account"),
+    peek: () => A.profile ? esc(A.profile.name) : A.status === "connecting" ? t("set.connecting") : t("set.offline"),
+    body: accountBody,
+  },
   {
     id: "sound", name: () => t("set.sound"), peek: () => soundOn() || musicOn() ? t("set.on") : t("set.off"),
     body: () => row(t("set.music"), t("set.musicSub"), sw("optMusic", musicOn()))
@@ -70,7 +90,7 @@ const SECTIONS: Section[] = [
 ];
 
 /** the open section; kept while the app runs */
-let open: SectionId = "sound";
+let open: SectionId = "account";
 let t0 = 0;
 
 /** what to redraw when the language changes: the main menu on this tab (set by menus.ts) */
@@ -80,8 +100,12 @@ export function onLanguage(fn: () => void){ onLang = fn; }
 /** opening the tab */
 export function enterSettings(){
   t0 = performance.now() / 1000;
+  copied = false;
   render();
 }
+
+// the account section fills in when sign-in finishes, whenever that is
+onAccount(() => { if (document.getElementById("setNav")?.offsetParent) render(); });
 
 function render(){
   const nav = $("setNav"); nav.innerHTML = "";
@@ -111,6 +135,22 @@ function wire(){
     const el = document.getElementById(`lang-${id}`);
     if (el) el.onclick = () => { sfx("click"); setLang(id); onLang(); };
   }
+  const retry = document.getElementById("accRetry");
+  if (retry) retry.onclick = () => { sfx("click"); connect(); };
+  const name = document.getElementById("accName");
+  if (name) name.onclick = async () => {
+    sfx("click");
+    const v = prompt(t("set.nameAsk", { a: NAME_MIN, b: NAME_MAX }), A.profile?.name ?? "");
+    if (v === null || v.trim() === A.profile?.name) return;
+    if (!(await rename(v))) alert(t("set.nameBad", { a: NAME_MIN, b: NAME_MAX }));
+    render();
+  };
+  const code = document.getElementById("accCode");
+  if (code) code.onclick = () => {
+    sfx("click");
+    const c = A.profile?.code; if (!c) return;
+    navigator.clipboard?.writeText(c).then(() => { copied = true; render(); setTimeout(() => { copied = false; render(); }, 1500); }, () => {});
+  };
   if (reset) reset.onclick = () => { sfx("click"); if (confirm(t("set.resetAsk"))) { resetSave(); render(); } };
 }
 

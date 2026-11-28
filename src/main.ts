@@ -7,6 +7,7 @@ import { COUNTDOWN_S, M, matchTickF, updateMatch } from "./game/match";
 import { initControls } from "./input/controls";
 import { initDev } from "./platform/dev";
 import { initNative } from "./platform/native";
+import { initAccount } from "./net/account";
 import { initCanvas, resize } from "./render/canvas";
 import { draw } from "./render/draw";
 import { drawPreviews, goMenu, initMenus, syncHud } from "./ui/menus";
@@ -51,6 +52,6 @@ function lockLandscape(){
 lockLandscape();
 window.addEventListener("pointerdown", lockLandscape, { once: true });
 
-initI18n(); initAudio(); setTickMs(TICK_MS); initCanvas(); initControls(); initMenus(); initNative(); initDev();
+initI18n(); initAudio(); setTickMs(TICK_MS); initCanvas(); initControls(); initMenus(); initNative(); initDev(); initAccount();
 resize(); goMenu();
 requestAnimationFrame(loop);

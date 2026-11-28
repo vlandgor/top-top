@@ -1,5 +1,6 @@
 import { resumeAudio, sfx, suspendAudio } from "../audio/audio";
 import { S } from "../game/session";
+import { A, connect } from "../net/account";
 import { M } from "../game/match";
 import { back, goLevels, pauseAny, unpause } from "../ui/menus";
 
@@ -21,5 +22,5 @@ export function initNative(){
   if (!App?.addListener) return;
   App.addListener("backButton", () => { sfx("click"); onBack(); });
   App.addListener("pause", () => { if (S.screen === "play" || M.active) pauseAny(); suspendAudio(); });
-  App.addListener("resume", () => resumeAudio());
+  App.addListener("resume", () => { resumeAudio(); if (A.status === "offline") connect(); });
 }
