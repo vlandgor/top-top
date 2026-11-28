@@ -23,6 +23,7 @@ export function initControls(){
   });
   window.addEventListener("keydown", e => {
     if (e.repeat) return;
+    if ((e.target as HTMLElement)?.closest?.("input, textarea")) return;   // typing a friend code
     const k = e.key.toLowerCase();
     if (k === "arrowleft" || k === "a") { tap(0); e.preventDefault(); }
     else if (k === "arrowright" || k === "d") { tap(1); e.preventDefault(); }

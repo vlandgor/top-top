@@ -35,14 +35,14 @@
   <div id="ui">
     <!-- the main menu: the tab rail on the left and the selected tab beside it, under one top line.
          Play: multiplayer on top, the solo modes below. Boots: the skins and the chosen pair.
-         Settings: its sections on the left, the open one on the right. Friends and Awards are
-         still to come -->
+         Friends: one list with the action on each row, your code and add-by-code beside it.
+         Settings: its sections on the left, the open one on the right. Awards is still to come -->
     <section class="screen" id="sMenu">
       <nav class="rail">
         <div class="rlogo">TOP<br>TOP</div>
         <button class="tab sel" id="tPlay" data-tab="play"><svg viewBox="0 0 20 20"><path d="M6 4.2v11.6c0 .7.8 1.1 1.4.7l8.6-5.8c.5-.4.5-1.1 0-1.4L7.4 3.5c-.6-.4-1.4 0-1.4.7z" fill="currentColor"/></svg><span data-i18n="tab.play">Play</span></button>
         <button class="tab" id="tBoots" data-tab="boots"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5a7.5 7.5 0 1 0 0 15c1.2 0 1.6-.9 1.2-1.8-.5-1 .2-2.2 1.3-2.2h1.8a3.2 3.2 0 0 0 3.2-3.2C17.5 6 14.2 2.5 10 2.5z"/><circle cx="6.5" cy="9" r=".8" fill="currentColor"/><circle cx="9" cy="6" r=".8" fill="currentColor"/><circle cx="12.8" cy="6.6" r=".8" fill="currentColor"/></svg><span data-i18n="tab.boots">Boots</span></button>
-        <button class="tab" id="tFriends" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="7" r="3"/><path d="M2 16.5c.6-3 2.8-4.6 5.5-4.6S12.4 13.5 13 16.5"/><path d="M13 4.2a3 3 0 0 1 0 5.6M15 11.8c1.6.6 2.6 2 3 4.4"/></svg><span data-i18n="tab.friends">Friends</span><em data-i18n="soon">soon</em></button>
+        <button class="tab" id="tFriends" data-tab="friends"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="7" r="3"/><path d="M2 16.5c.6-3 2.8-4.6 5.5-4.6S12.4 13.5 13 16.5"/><path d="M13 4.2a3 3 0 0 1 0 5.6M15 11.8c1.6.6 2.6 2 3 4.4"/></svg><span data-i18n="tab.friends">Friends</span><i class="tbadge" id="frBadge" hidden></i></button>
         <button class="tab" id="tAwards" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8v5a4 4 0 0 1-8 0z"/><path d="M6 5H3.5a2.5 2.5 0 0 0 3 3.2M14 5h2.5a2.5 2.5 0 0 1-3 3.2M10 12v3M7 17h6"/></svg><span data-i18n="tab.awards">Awards</span><em data-i18n="soon">soon</em></button>
         <span class="grow"></span>
         <button class="tab" id="tSet" data-tab="settings"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.8"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg><span data-i18n="tab.settings">Settings</span></button>
@@ -87,6 +87,20 @@
             <span id="skAbout"></span>
             <div class="skrow"><span id="skWearing"></span><button class="btn" id="bSkinEquip">Equip</button></div>
           </div>
+        </div>
+        <!-- Friends: requests, online, offline and sent in one list (built in friends.ts); your code
+             and add-by-code on the right -->
+        <div class="pane" id="pFriends">
+          <div id="frList"></div>
+          <aside id="frSide">
+            <span class="eyebrow" data-i18n="fr.yourCode">Your friend code</span>
+            <b id="frCode"></b>
+            <div class="frlinks"><button id="frCopy" data-i18n="fr.copy">Copy</button><button id="frShare" data-i18n="fr.share">Share</button></div>
+            <label class="eyebrow" for="frInput" data-i18n="fr.addByCode">Add by code</label>
+            <input id="frInput" maxlength="6" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123">
+            <button class="fpill fill big" id="frSend" data-i18n="fr.send">Send request</button>
+            <small id="frMsg"></small>
+          </aside>
         </div>
         <!-- Settings: the sections on the left, the open one on the right (built in settings.ts) -->
         <div class="pane" id="pSet">

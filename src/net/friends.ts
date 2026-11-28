@@ -1,0 +1,135 @@
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { backend } from "./backend";
+import { A, onAccount } from "./account";
+
+// ---------------------------------------------------------------------------
+// FRIENDS — your friends and friend requests, and who of them is online.
+//
+// The list lives in the database (friend_links) and every change goes through its functions
+// (add_friend, answer_friend, remove_friend), which check who is asking. Who is online comes
+// from one Realtime presence channel: every player in the game tracks what they are doing
+// (menus, solo, a co-op room) and sees everyone else's. After a change, a player "pokes" the
+// other one on the same channel so their list reloads at once.
+// ---------------------------------------------------------------------------
+export type FriendKind = "friend" | "incoming" | "outgoing";
+export interface Friend { id: string; name: string; kind: FriendKind; since: string; lastSeen: string }
+/** what a player is doing, as their game tells everyone online */
+export type Activity = "menus" | "solo" | "room";
+export type AddResult = "sent" | "accepted" | "already" | "pending" | "not_found" | "self" | "limit" | "error";
+
+export const F = {
+  list: [] as Friend[],
+  loaded: false,
+  /** who is online now, and what they are doing, by player id */
+  online: new Map<string, Activity>(),
+};
+
+const listeners = new Set<() => void>();
+/** called whenever the list or who is online changes; returns an unsubscribe */
+export function onFriends(fn: () => void){ listeners.add(fn); return () => listeners.delete(fn); }
+function changed(){ for (const fn of listeners) fn(); }
+
+/** the list in the order the Friends tab shows it */
+export function groupFriends(list: Friend[], online: Map<string, Activity>){
+  const byName = (a: Friend, b: Friend) => a.name.localeCompare(b.name);
+  const friends = list.filter(f => f.kind === "friend");
+  return {
+    incoming: list.filter(f => f.kind === "incoming").sort((a, b) => b.since.localeCompare(a.since)),
+    online: friends.filter(f => online.has(f.id)).sort(byName),
+    // offline: the most recently seen first
+    offline: friends.filter(f => !online.has(f.id)).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen)),
+    outgoing: list.filter(f => f.kind === "outgoing").sort(byName),
+  };
+}
+
+/** requests waiting for you: the badge on the Friends tab */
+export const incomingCount = () => F.list.filter(f => f.kind === "incoming").length;
+
+// ---- the list ------------------------------------------------------------------------------
+export async function loadFriends(){
+  if (!A.profile) return;
+  const { data, error } = await backend().rpc("my_friends");
+  if (error) { console.warn("[friends]", error); return; }
+  F.list = (data as { id: string; name: string; kind: FriendKind; since: string; last_seen: string }[])
+    .map(r => ({ id: r.id, name: r.name, kind: r.kind, since: r.since, lastSeen: r.last_seen }));
+  F.loaded = true;
+  changed();
+}
+
+/** add a friend by their code; asks them, or accepts if they already asked you */
+export async function addFriend(code: string): Promise<{ result: AddResult; name?: string }> {
+  const { data, error } = await backend().rpc("add_friend", { p_code: code });
+  if (error) { console.warn("[friends]", error); return { result: "error" }; }
+  const r = data as { result: AddResult; id?: string; name?: string };
+  if (r.id && (r.result === "sent" || r.result === "accepted")) { poke(r.id); await loadFriends(); }
+  return r;
+}
+
+export async function answerFriend(id: string, accept: boolean): Promise<boolean> {
+  const { error } = await backend().rpc("answer_friend", { p_from: id, p_accept: accept });
+  if (error) { console.warn("[friends]", error); return false; }
+  poke(id); await loadFriends();
+  return true;
+}
+
+/** remove a friend, or cancel a request you sent */
+export async function removeFriend(id: string): Promise<boolean> {
+  const { error } = await backend().rpc("remove_friend", { p_other: id });
+  if (error) { console.warn("[friends]", error); return false; }
+  poke(id); await loadFriends();
+  return true;
+}
+
+// ---- who is online -------------------------------------------------------------------------
+let channel: RealtimeChannel | null = null;
+let activityOf: () => Activity = () => "menus";
+let tracked: Activity | null = null;
+let visible = true;
+
+function poke(to: string){
+  channel?.send({ type: "broadcast", event: "poke", payload: { to } });
+}
+
+function join(){
+  if (channel || !A.profile) return;
+  const me = A.profile.id;
+  channel = backend().channel("online", { config: { presence: { key: me } } });
+  channel
+    .on("presence", { event: "sync" }, () => {
+      const state = channel!.presenceState<{ a: Activity }>();
+      F.online = new Map(Object.entries(state).filter(([id]) => id !== me).map(([id, metas]) => [id, metas[0]?.a ?? "menus"]));
+      changed();
+    })
+    .on("broadcast", { event: "poke" }, ({ payload }) => { if (payload?.to === me) loadFriends(); })
+    .subscribe(status => {
+      if (status === "SUBSCRIBED") { tracked = null; syncPresence(); }
+    });
+}
+
+/** tell everyone what you're doing; hidden apps go offline */
+function syncPresence(){
+  if (!channel) return;
+  if (!visible) {
+    if (tracked) { channel.untrack(); tracked = null; }
+    return;
+  }
+  const a = activityOf();
+  if (a !== tracked) { tracked = a; channel.track({ a }); }
+}
+
+function seen(){ if (A.profile) backend().rpc("seen").then(({ error }) => { if (error) console.warn("[friends]", error); }); }
+
+/** start at boot; `activity` tells what the game is showing (checked every couple of seconds) */
+export function initFriends(activity: () => Activity){
+  activityOf = activity;
+  onAccount(() => {
+    if (A.status !== "online") return;
+    join(); seen(); if (!F.loaded) loadFriends();
+  });
+  setInterval(syncPresence, 2000);
+  document.addEventListener("visibilitychange", () => {
+    visible = document.visibilityState === "visible";
+    syncPresence();
+    if (visible) loadFriends(); else seen();
+  });
+}

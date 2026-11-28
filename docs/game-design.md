@@ -153,13 +153,13 @@ Multiplayer is the main way to play, so the main menu leads with it. The style i
 in-game HUD: no boxes, things sit on the background, colour marks what matters, and the only
 filled button is Play.
 
-- **Tab rail** on the left: Play, Boots, Friends and Awards (shown, marked *soon*), and Settings
+- **Tab rail** on the left: Play, Boots, Friends, Awards (shown, marked *soon*), and Settings
   at the bottom. The selected tab glows, with a short rail at the screen edge like the boot
   buttons in a level.
 - **Top line**, like the HUD: the tab's name, your boots and how many solo levels you've cleared
   (tap them for Boots), and *How to play*.
 - **Tabs** switch in place: the rail and the top line stay, only the content beside them
-  changes. Play, Boots and Settings are built.
+  changes. Play, Boots, Friends and Settings are built.
 - **Play tab:** *Play together* on top, with the lobby's floor and team, opening the co-op lobby.
   Below it, **Solo**: the five modes in a row, each with its progress; the mode you were last in
   is picked out in its colour with its next level. Tapping a mode goes straight to its levels.
@@ -243,8 +243,27 @@ sign-in now, friends and online rooms next. Schema changes live in `supabase/mig
   to copy), Guest, and Offline with Try again when the server can't be reached
   (`src/net/account.ts`, `src/net/backend.ts`).
 
-Next: Friends (add by code, requests, accept / decline, remove), then inviting friends into the
-lobby's open seats, then lockstep online rooms.
+## Online: friends
+
+The main menu's **Friends** tab (`src/ui/friends.ts`, `src/net/friends.ts`): one list with the
+action on each row, and your code beside it.
+
+- **The list:** *Requests* (Accept / Decline, newest first), *Online* (with what they're doing:
+  in the menus, playing solo, in a co-op room, and Invite), *Offline* (last seen, most recent
+  first), and *Sent* (Cancel). Tapping a friend shows **Remove** in place of Invite. A coral
+  badge on the tab counts requests waiting for you; the top line counts friends online.
+- **Beside it:** your friend code with Copy (and Share where the phone offers it), and **Add by
+  code**: six characters, letters and digits without 0 / O / 1 / I. Adding someone who already
+  asked you makes you friends at once. The line under it says what happened.
+- **Invite** says that inviting into your team comes with online play, which is next.
+- **In the database:** `friend_links`, one row per pair (pending or accepted). Every change goes
+  through functions that check who is asking (`add_friend`, `answer_friend`, `remove_friend`,
+  `my_friends`); a player can have at most 50 requests waiting.
+- **Who is online:** one Realtime presence channel. Every player tracks what they're doing
+  (checked every 2 s); a hidden app leaves and stamps *last seen*. After a change, a player
+  pokes the other on the same channel so their list reloads at once.
+
+Next: inviting friends into the lobby's open seats, then lockstep online rooms.
 
 ## Still open
 
@@ -252,7 +271,7 @@ lobby's open seats, then lockstep online rooms.
   thing that blocks.
 
 - Waves: tuning, more levels, whether it needs a time limit.
-- Achievements screen and Friends (their tabs are on the main menu, marked soon).
+- Achievements screen (its tab is on the main menu, marked soon).
 - Skins: how they unlock (levels cleared, achievements), more of them, maybe a colour choice solo.
 - Co-op: rules for the other modes (shared sequence, team survival, everyone to the goal),
   more rooms, lights and lives scaled by player count, versus rules, then online play.

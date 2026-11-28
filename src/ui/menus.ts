@@ -12,15 +12,17 @@ import { ACCENT } from "../render/theme";
 import { leaveMatch, M, PLAYER_COLORS, pauseMatch, restartMatch, resumeMatch } from "../game/match";
 import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
+import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { levelHint, levelName, t, tn } from "../i18n";
 import { drawLobby, enterRoom, goLobby, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamSize } from "./room";
 
 // ---------------------------------------------------------------------------
 // MENUS — one overlay, one screen at a time, plus the in-game HUD.
-//   main menu: a tab rail (Play, Boots, Friends and Awards still to come, Settings) beside the
+//   main menu: a tab rail (Play, Boots, Friends, Awards still to come, Settings) beside the
 //   selected tab. Play: multiplayer on top, the five solo modes in a row below. Boots (skins.ts):
-//   the pattern on your boots. Settings (settings.ts): sections on the left, the open one beside.
+//   the pattern on your boots. Friends (friends.ts): one list, actions on each row.
+//   Settings (settings.ts): sections on the left, the open one beside.
 //   solo:  main menu -> a mode's levels -> play (or Game modes, from the levels screen's back)
 //   co-op: main menu -> lobby (room.ts) -> game modes -> levels -> play
 // The game modes and levels screens are shared: in co-op they list the rooms (src/levels/
@@ -68,14 +70,15 @@ function setTeamChips(){
 
 // ---- the main menu ----------------------------------------------------------------------------
 /** the main menu's tabs that are built so far, each a pane under the shared top line */
-type Tab = "play" | "boots" | "settings";
-const TABS: Record<Tab, { pane: string }> = { play: { pane: "pPlay" }, boots: { pane: "pBoots" }, settings: { pane: "pSet" } };
+type Tab = "play" | "boots" | "friends" | "settings";
+const TABS: Record<Tab, { pane: string }> = { play: { pane: "pPlay" }, boots: { pane: "pBoots" }, friends: { pane: "pFriends" }, settings: { pane: "pSet" } };
 let tab: Tab = "play";
 
 /** the main menu, on one of its tabs: Play unless told otherwise */
 export function goMenu(which: Tab = "play"){
   S.screen = "menu"; S.run = null; leaveMatch(); setAccent(ACCENT.destination);
   tab = which;
+  leaveFriends();
   for (const k of Object.keys(TABS) as Tab[]) $(TABS[k].pane).classList.toggle("on", k === which);
   document.querySelectorAll<HTMLElement>("#sMenu .tab").forEach(b => b.classList.toggle("sel", b.dataset.tab === which));
   $("mTitle").textContent = t(`tab.${which}`);
@@ -83,6 +86,7 @@ export function goMenu(which: Tab = "play"){
   renderMenu();
   if (which === "boots") enterBoots();
   if (which === "settings") enterSettings();
+  if (which === "friends") enterFriends();
   show("sMenu");
 }
 
@@ -118,6 +122,7 @@ function drawMenu(){
   if (me) drawSkinThumb(me.c, me.w, me.h, mySkin(), false);
   if (tab === "boots") { drawBoots(); return; }
   if (tab === "settings") { drawSettings(); return; }
+  if (tab === "friends") return;
   const n = teamSize(), floor = fitCanvas("menuFloor");
   if (floor) drawLobbyFloor(floor.c, floor.w, floor.h, [0, 1, 2, 3].map(i => i < n ? PLAYER_COLORS[i] : null), performance.now() / 1000);
 }
@@ -411,11 +416,13 @@ export function initMenus(){
   S.onWin = onWin;
   initRoom();
   initBoots();
+  initFriendsTab();
   // a new language: the whole main menu again, still on Settings
   onLanguage(() => goMenu("settings"));
   on("bCoop", goLobby);
   on("tPlay", () => goMenu("play"));
   on("tBoots", () => goMenu("boots"));
+  on("tFriends", () => goMenu("friends"));
   on("bMe", () => goMenu("boots"));
   on("bRoomBack", goMenu);
   initHowTo();

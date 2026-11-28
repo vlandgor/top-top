@@ -94,6 +94,15 @@ export function listOf(xs: string[]): string {
   catch { return xs.join(", "); }
 }
 
+/** "2 hours ago", "yesterday", in the language in use */
+export function ago(iso: string, now = Date.now()): string {
+  const s = (new Date(iso).getTime() - now) / 1000;
+  const steps: [Intl.RelativeTimeFormatUnit, number][] = [["minute", 60], ["hour", 3600], ["day", 86400], ["week", 604800], ["month", 2592000], ["year", 31536000]];
+  let unit: Intl.RelativeTimeFormatUnit = "second", n = 0;       // under a minute: "now"
+  for (const [u, sec] of steps) if (Math.abs(s) >= sec) { unit = u; n = s / sec; }
+  return new Intl.RelativeTimeFormat(cur, { numeric: "auto" }).format(Math.round(n), unit);
+}
+
 /** a level's or room's name */
 export const levelName = (d: LevelDef): string => pack.names[d.id] ?? d.name;
 /** a level's tip, if it has one */
