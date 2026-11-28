@@ -286,6 +286,7 @@ const es: Pack = {
     "set.connecting": "Conectando…",
     "set.offline": "Sin conexión",
     "set.offlineSub": "No se puede conectar con el servidor. Puedes seguir jugando sin él",
+    "set.refusedSub": "El inicio de sesión está desactivado en el servidor. Puedes seguir jugando sin él",
     "set.retry": "Reintentar",
     "set.name": "Nombre",
     "set.nameSub": "Así te ven tus amigos · toca para cambiarlo",

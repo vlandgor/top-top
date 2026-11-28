@@ -42,11 +42,11 @@ function accountBody(){
   const p = A.profile;
   if (!p) return A.status === "connecting"
     ? row(t("set.connecting"), "")
-    : row(t("set.offline"), t("set.offlineSub"), `<span class="send">${t("set.retry")}</span>`, "link", "accRetry");
+    : row(t("set.offline"), t(A.refused ? "set.refusedSub" : "set.offlineSub"), `<span class="send">${t("set.retry")}</span>`, "link", "accRetry");
   return row(t("set.name"), t("set.nameSub"), `<span class="send">${esc(p.name)} ${CHEVRON}</span>`, "link", "accName")
     + row(t("set.code"), copied ? t("set.copied") : t("set.codeSub"), `<span class="send code">${p.code}</span>`, "link", "accCode")
     + row(t("set.guest"), t("set.guestSub"))
-    + (A.status === "offline" ? row(t("set.offline"), t("set.offlineSub"), `<span class="send">${t("set.retry")}</span>`, "link", "accRetry") : "");
+    + (A.status === "offline" ? row(t("set.offline"), t(A.refused ? "set.refusedSub" : "set.offlineSub"), `<span class="send">${t("set.retry")}</span>`, "link", "accRetry") : "");
 }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 let copied = false;

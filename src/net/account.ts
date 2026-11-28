@@ -18,6 +18,8 @@ export const A = {
   profile: null as Profile | null,
   /** a guest account (no Google / Apple linked yet) */
   guest: true,
+  /** offline because the server refused the sign-in (it answered), not because it can't be reached */
+  refused: false,
 };
 
 const listeners = new Set<() => void>();
@@ -54,10 +56,13 @@ async function run(){
     const { data, error } = await backend().from("profiles").select("id,name,code").eq("id", session.user.id).single();
     if (error) throw error;
     A.profile = data as Profile;
-    A.status = "online";
+    A.status = "online"; A.refused = false;
   } catch (e) {
     console.warn("[account]", e);
     A.status = "offline";
+    // an answer with a 4xx status: the server is there but turned the sign-in away
+    const st = (e as { status?: number })?.status;
+    A.refused = typeof st === "number" && st >= 400 && st < 500;
   }
   changed();
 }

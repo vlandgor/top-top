@@ -301,6 +301,7 @@ const ui = {
   "set.connecting": "Connecting…",
   "set.offline": "Offline",
   "set.offlineSub": "Can't reach the server. The game plays on without it",
+  "set.refusedSub": "Sign-in is turned off on the server. The game plays on without it",
   "set.retry": "Try again",
   "set.name": "Name",
   "set.nameSub": "How friends see you · tap to change",

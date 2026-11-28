@@ -286,6 +286,7 @@ const de: Pack = {
     "set.connecting": "Verbinde…",
     "set.offline": "Offline",
     "set.offlineSub": "Server nicht erreichbar. Das Spiel läuft auch ohne",
+    "set.refusedSub": "Die Anmeldung ist auf dem Server ausgeschaltet. Das Spiel läuft auch ohne",
     "set.retry": "Erneut versuchen",
     "set.name": "Name",
     "set.nameSub": "So sehen dich deine Freunde · tippen zum Ändern",

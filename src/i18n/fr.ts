@@ -286,6 +286,7 @@ const fr: Pack = {
     "set.connecting": "Connexion…",
     "set.offline": "Hors ligne",
     "set.offlineSub": "Le serveur est injoignable. Le jeu marche sans lui",
+    "set.refusedSub": "La connexion est désactivée sur le serveur. Le jeu marche sans elle",
     "set.retry": "Réessayer",
     "set.name": "Nom",
     "set.nameSub": "Ce que voient vos amis · touchez pour changer",
