@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { levelFee, levelReward, roomFee, roomReward, START_COINS } from "../src/game/economy";
 import { canAfford, coins, earn, spend } from "../src/storage/wallet";
 import { resetSave, save } from "../src/storage/save";
+import type { LevelDef } from "../src/core/types";
+import { levelsOf } from "../src/levels/levels";
+import { decodeProof } from "../src/game/solver";
+import { enterLevel, feeNow, input, leaveLevel, restart, rewardNow, S, TICK_MS, update } from "../src/game/session";
 
 describe("economy", () => {
   it("makes solo level 1 free and every later level dearer, in whole fives", () => {
@@ -53,5 +57,47 @@ describe("wallet", () => {
     expect(coins()).toBe(START_COINS + 250);
     resetSave();
     expect(coins()).toBe(START_COINS);
+  });
+});
+
+describe("solo fees", () => {
+  // play a level through the live session with its proof, as a player would
+  const win = (def: LevelDef) => {
+    for (const a of decodeProof(def.proof!)) {
+      if (S.run!.status !== "play") break;
+      if (a) input(a === 1 ? 0 : 1);
+      update(TICK_MS / 1000);
+    }
+    expect(S.run!.status).toBe("won");
+  };
+  const [l1, l2] = levelsOf("destination");
+
+  it("charges on entering, not on retries, and pays a win", () => {
+    resetSave(); leaveLevel();
+    expect(enterLevel(l1)).toBe(true);
+    expect(coins()).toBe(START_COINS);                  // level 1 is free
+    win(l1);
+    expect(coins()).toBe(START_COINS + levelReward(1, true));
+    expect(S.reward).toBe(levelReward(1, true));
+
+    const before = coins();
+    expect(enterLevel(l2)).toBe(true);
+    expect(coins()).toBe(before - levelFee(2));
+    restart(); restart();                               // retries cost nothing
+    expect(enterLevel(l2)).toBe(true);                  // nor does Play again before leaving
+    expect(coins()).toBe(before - levelFee(2));
+    win(l2);
+    expect(coins()).toBe(before - levelFee(2) + levelReward(2, true));
+    // the win used the entry up: another go pays again, and a replay pays less
+    expect(feeNow(l2)).toBe(levelFee(2));
+    expect(rewardNow(l2)).toBe(levelReward(2, false));
+  });
+
+  it("charges again after leaving, and refuses when the balance is short", () => {
+    resetSave(); leaveLevel();
+    expect(enterLevel(l2)).toBe(true);
+    leaveLevel();
+    expect(enterLevel(l2)).toBe(false);                 // 100 - 55 left: 45 < 55
+    expect(coins()).toBe(START_COINS - levelFee(2));
   });
 });

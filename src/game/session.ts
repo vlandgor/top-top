@@ -1,13 +1,17 @@
 import type { Boot, Level, LevelDef, Run, Vec } from "../core/types";
 import { parseLevel } from "../levels/parse";
-import { LEVELS } from "../levels/levels";
+import { LEVELS, levelsOf } from "../levels/levels";
 import { sfx } from "../audio/audio";
 import { save, writeSave } from "../storage/save";
 import { advance, canPress, newRun, press } from "./rules";
+import { levelFee, levelReward } from "./economy";
+import { earn, spend } from "../storage/wallet";
 
 // ---------------------------------------------------------------------------
 // SESSION — the live game around the pure rules: real time, input buffering, instant retry,
 // attempts and results. Rendering and menus read S; only this file changes it.
+// A level's fee is paid on entering it (enterLevel): retries are free until the player leaves
+// it or wins it, and a win pays its reward.
 // ---------------------------------------------------------------------------
 
 /** one tick of game time. hazards step every lv.beat ticks (4 by default: 120 bpm) */
@@ -43,8 +47,30 @@ export const S = {
   pickedAt: new Map<number, number>(),
   anim: null as SwingAnim | null,
   lastBeat: -1,
+  /** the level the paid fee covers: retries of it are free until a win or leaving it */
+  paid: null as string | null,
+  /** the coins the last win paid, for the win screen */
+  reward: 0,
   onWin: null as null | (() => void),
 };
+
+/** a solo level's number within its mode, 1-based: what its price is set by */
+export const levelNo = (def: LevelDef): number => levelsOf(def.mode).indexOf(def) + 1;
+/** coins to enter a solo level now: nothing if the fee already paid covers it */
+export const feeNow = (def: LevelDef): number => S.paid === def.id ? 0 : levelFee(levelNo(def));
+/** coins a win of this level pays now */
+export const rewardNow = (def: LevelDef): number => levelReward(levelNo(def), !isDone(def.id));
+
+/** pay to enter a level (once per entry); false if the balance is short, and nothing starts */
+export function enterLevel(def: LevelDef): boolean {
+  if (!spend(feeNow(def))) return false;
+  S.paid = def.id;
+  startLevel(def);
+  return true;
+}
+
+/** the player left the level for a menu: the next entry pays again */
+export function leaveLevel(){ S.paid = null; }
 
 export function startLevel(def: LevelDef){
   const fresh = S.def?.id !== def.id;
@@ -105,6 +131,10 @@ function onWon(){
   bumpAttempts();
   save.done = save.done || {};
   const prev = save.done[id];
+  // the win pays, and uses up the entry: playing it again pays its fee again
+  S.reward = levelReward(levelNo(S.def!), !prev);
+  earn(S.reward);
+  S.paid = null;
   const ticks = r.tick;
   if (!prev || r.moves < prev.presses || (r.moves === prev.presses && ticks < prev.ticks)) save.done[id] = { presses: r.moves, ticks };
   writeSave();

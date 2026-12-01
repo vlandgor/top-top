@@ -3,7 +3,7 @@ import { sfx } from "../audio/audio";
 import { MODES, levelById, levelsOf } from "../levels/levels";
 import { parseLevel } from "../levels/parse";
 import { roomsOf } from "../levels/rooms";
-import { isDone, isOpen, nextLevel, pause, restart, resume, S, startLevel, TICK_MS } from "../game/session";
+import { enterLevel, feeNow, isDone, isOpen, leaveLevel, nextLevel, pause, restart, resume, rewardNow, S, TICK_MS } from "../game/session";
 import { newRun, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
 import { drawLobbyFloor, drawPreview, drawSkinThumb } from "../render/draw";
@@ -16,6 +16,10 @@ import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { levelHint, levelName, num, t, tn } from "../i18n";
 import { coins } from "../storage/wallet";
+
+const COIN = `<i class="coin"></i>`;
+/** a price after a button's label; nothing when it's free */
+const feeTag = (fee: number) => fee > 0 ? `<span class="fee">${COIN}${num(fee)}</span>` : "";
 import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamSize } from "./room";
 
 // ---------------------------------------------------------------------------
@@ -77,7 +81,7 @@ let tab: Tab = "play";
 
 /** the main menu, on one of its tabs: Play unless told otherwise */
 export function goMenu(which: Tab = "play"){
-  S.screen = "menu"; S.run = null; leaveMatch(); setAccent(ACCENT.destination);
+  S.screen = "menu"; S.run = null; leaveLevel(); leaveMatch(); setAccent(ACCENT.destination);
   tab = which;
   leaveFriends();
   for (const k of Object.keys(TABS) as Tab[]) $(TABS[k].pane).classList.toggle("on", k === which);
@@ -135,7 +139,7 @@ function drawMenu(){
 /** the game modes screen; `c` switches it to solo or co-op, left out it stays as it was */
 export function goModes(c: boolean = coop){
   coop = c;
-  S.screen = "menu"; S.run = null;
+  S.screen = "menu"; S.run = null; leaveLevel();
   setTeamChips();
   buildModeList(); selectMode(curMode());
   show("sModes");
@@ -246,7 +250,7 @@ const chosen = () => coop ? chosenCoop : chosenSolo;
 export function goLevels(m: Mode = curMode(), c: boolean = coop){
   coop = c;
   if (coop) coopMode = m; else soloMode = m;
-  S.screen = "menu"; S.run = null; setAccent(ACCENT[m]);
+  S.screen = "menu"; S.run = null; leaveLevel(); setAccent(ACCENT[m]);
   setTeamChips();
   const info = MODES.find(x => x.id === m)!, st = modeStats(m), lvls = levelsFor(m);
   $("lvTitle").textContent = info.name;
@@ -327,13 +331,21 @@ function selectLevel(def: LevelDef){
     $("liAttempts").textContent = String(teamSize()); $("liAttemptsL").textContent = t("players");
     btn.disabled = false;
     btn.textContent = t("lv.playTeam", { n: teamSize() });
+    $("liPrize").innerHTML = "";
   } else {
     const best = save.done?.[def.id];
     $("liPresses").textContent = best?.presses != null ? String(best.presses) : "–"; $("liPressesL").textContent = t("presses");
     $("liTime").textContent = best ? fmtTime(best.ticks) : "–"; $("liTimeL").textContent = t("bestTime");
     $("liAttempts").textContent = String(save.attempts?.[def.id] || 0); $("liAttemptsL").textContent = t("attempts");
-    btn.disabled = !isOpenNow;
-    btn.textContent = !isOpenNow ? t("lv.clearFirst", { n: i }) : best ? t("playAgain") : t("play");
+    // the fee to enter and what a win pays; short of coins, Play says how many are missing
+    const fee = feeNow(def), short = fee - coins(), prize = rewardNow(def);
+    btn.disabled = !isOpenNow || short > 0;
+    btn.innerHTML = !isOpenNow ? t("lv.clearFirst", { n: i })
+      : short > 0 ? t("lv.short", { n: num(short) })
+      : (best ? t("playAgain") : t("play")) + feeTag(fee);
+    $("liPrize").innerHTML = !isOpenNow ? ""
+      : (prize > 0 ? COIN + t(cleared ? "lv.prizeAgain" : "lv.prizeFirst", { n: num(prize) }) : t("lv.prizeNone"))
+        + (fee > 0 ? `<small>${t("lv.feeNote")}</small>` : "");
   }
   btn.onclick = () => { sfx("click"); if (isOpenNow) playAny(def); };
 }
@@ -364,8 +376,9 @@ export function pauseAny(){
   pause(); if (S.screen === "paused") showPause();
 }
 
+/** enter a solo level, paying its fee; short of coins it shows the level on its levels screen */
 export function play(def: LevelDef){
-  startLevel(def);
+  if (!enterLevel(def)) { goLevels(def.mode, false); selectLevel(def); return; }
   setAccent(ACCENT[def.mode]);
   $("hMode").textContent = MODES.find(m => m.id === def.mode)!.name;
   $("hName").textContent = levelName(def);
@@ -391,8 +404,12 @@ function onWin(){
   $("winSwings").textContent = String(r.moves);
   $("winTime").textContent = fmtTime(r.tick);
   $("winAttempts").textContent = String(S.attempt);
+  $("winPrize").innerHTML = S.reward > 0 ? `${COIN}+${num(S.reward)}` : "";
+  // the win used up the entry: the next level and another go both pay their fee
   const next = nextLevel(def);
   $("bNext").style.display = next ? "" : "none";
+  $("bNext").innerHTML = t("win.next") + (next ? feeTag(feeNow(next)) : "");
+  $("bRetry").innerHTML = t("win.retry") + feeTag(feeNow(def));
   show("sWin");
 }
 
