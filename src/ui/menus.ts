@@ -16,7 +16,7 @@ import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { levelHint, levelName, num, t, tn } from "../i18n";
-import { coins } from "../storage/wallet";
+import { canUnlock, coins, ownsMode, unlockMode } from "../storage/wallet";
 
 const COIN = `<i class="coin"></i>`;
 /** a price after a button's label; nothing when it's free */
@@ -57,8 +57,8 @@ let coop = false;
 const levelsFor = (m: Mode): LevelDef[] => coop ? roomsOf(m) : levelsOf(m);
 /** cleared: solo, ever; co-op, by a team of the lobby's current size */
 const done = (d: LevelDef): boolean => coop ? roomBest(d) !== undefined : isDone(d.id);
-/** solo levels open one by one; every room is open */
-const open = (d: LevelDef): boolean => coop || isOpen(d);
+/** a paid mode stays shut until it is unlocked; then solo levels open one by one, every room at once */
+const open = (d: LevelDef): boolean => ownsMode(d.mode) && (coop || isOpen(d));
 /** co-op has its own mode only among the modes that have rooms */
 const playable = (m: Mode): boolean => levelsFor(m).length > 0;
 
@@ -112,8 +112,10 @@ function renderMenu(){
     b.className = "smode" + (cur ? " next" : "");
     b.style.setProperty("--c", ACCENT[m.id]);
     b.style.setProperty("--p", `${lvls.length ? (100 * c) / lvls.length : 0}%`);
+    const owned = ownsMode(m.id);
+    b.classList.toggle("locked", !owned);
     b.innerHTML = `<i></i><b>${m.name}${m.wip ? `<em>${t("new")}</em>` : ""}</b><u></u>`
-      + `<small>${cur && next >= 0 ? t("menu.next", { n: next + 1 }) : `${c} / ${lvls.length}`}</small>`;
+      + `<small>${!owned ? `${LOCK}${t("lock.paid")}` : cur && next >= 0 ? t("menu.next", { n: next + 1 }) : `${c} / ${lvls.length}`}</small>`;
     b.onclick = () => { sfx("click"); soloMode = m.id; save.lastMode = m.id; writeSave(); goLevels(m.id, false); };
     box.appendChild(b);
   }
@@ -173,7 +175,7 @@ function buildModeList(){
     const b = document.createElement("button");
     b.className = "mbtn"; b.dataset.mode = m.id;
     b.style.setProperty("--c", ACCENT[m.id]);
-    const tag = coop ? (playable(m.id) ? "" : `<em>${t("soon")}</em>`) : m.wip ? `<em>${t("new")}</em>` : "";
+    const tag = coop && !playable(m.id) ? `<em>${t("soon")}</em>` : !ownsMode(m.id) ? `<em>${t("lock.paid")}</em>` : !coop && m.wip ? `<em>${t("new")}</em>` : "";
     b.innerHTML = `<i></i><b>${m.name}</b>${tag}<small>${st.total ? `${st.cleared}/${st.total}` : ""}</small>`;
     b.onclick = () => { sfx("click"); selectMode(m.id); };
     list.appendChild(b);
@@ -286,7 +288,7 @@ export function goLevels(m: Mode = curMode(), c: boolean = coop){
     grid.appendChild(b);
   });
   const keep = lvls.find(d => d.id === chosen()[m]);
-  selectLevel(keep || next || lvls[lvls.length - 1]);
+  selectLevel(keep || next || (ownsMode(m) ? lvls[lvls.length - 1] : lvls[0]));
   show("sLevels");
   grid.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
 }
@@ -355,6 +357,15 @@ function selectLevel(def: LevelDef){
     $("liPrize").innerHTML = !isOpenNow ? ""
       : (prize > 0 ? COIN + t(cleared ? "lv.prizeAgain" : "lv.prizeFirst", { n: num(prize) }) : t("lv.prizeNone"))
         + (fee > 0 ? `<small>${t("lv.feeNote")}</small>` : "");
+  }
+  if (!ownsMode(def.mode)) {
+    // a paid mode not unlocked yet: what it is, and Unlock (free in the dev build for now)
+    const name = MODES.find(x => x.id === def.mode)!.name, free = canUnlock();
+    $("liPrize").innerHTML = `<small>${t("lock.about", { mode: name })}${coop ? " " + t("lock.hostOwns") : ""}${free ? ` (${t("lock.dev")})` : ""}</small>`;
+    btn.disabled = !free;
+    btn.textContent = free ? t("lock.unlock", { mode: name }) : t("lock.soon");
+    btn.onclick = () => { sfx("click"); if (unlockMode(def.mode)) goLevels(def.mode); };
+    return;
   }
   btn.onclick = () => {
     sfx("click");

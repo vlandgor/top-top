@@ -151,6 +151,11 @@ canvas{display:block}
 .smode.next b{color:var(--c);text-shadow:0 0 12px color-mix(in srgb,var(--c) 45%,transparent)}
 .smode.next small{color:var(--c)}
 .smode:active{opacity:.7}
+/* a paid mode not unlocked yet: dimmed, a lock and Unlock under it */
+.smode.locked b{color:var(--dim)}
+.smode.locked i{opacity:.5}
+.smode.locked small{display:flex;align-items:center;gap:4px;color:var(--gold)}
+.smode.locked small svg{width:10px;height:10px}
 /* Endless, the sixth column: gold, no progress bar */
 .smode.endless b{color:var(--gold)}
 .smode.endless u{visibility:hidden}

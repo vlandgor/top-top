@@ -24,6 +24,8 @@ export interface Save {
   music?: number;
   /** the coin balance (storage/wallet.ts); left out, a new player's START_COINS */
   coins?: number;
+  /** the paid modes this player has unlocked (storage/wallet.ts) */
+  owned?: string[];
   /** Endless: the most coins one run earned */
   endlessBest?: number;
 }
@@ -37,12 +39,13 @@ function loadSave(): Save {
 }
 export function writeSave(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full or blocked */ } }
 export function resetSave(){
-  // settings (sound, language) and the boots you wear stay; progress goes
-  const { sfx, music, skin, lang } = save;
+  // settings (sound, language), the boots you wear and what was bought stay; progress goes
+  const { sfx, music, skin, lang, owned } = save;
   for (const k of Object.keys(save) as (keyof Save)[]) delete save[k];
   if (sfx !== undefined) save.sfx = sfx;
   if (music !== undefined) save.music = music;
   if (skin !== undefined) save.skin = skin;
   if (lang !== undefined) save.lang = lang;
+  if (owned !== undefined) save.owned = owned;
   writeSave();
 }

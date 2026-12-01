@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { levelFee, levelReward, roomFee, roomReward, START_COINS } from "../src/game/economy";
-import { canAfford, coins, earn, spend } from "../src/storage/wallet";
+import { canAfford, coins, earn, ownsMode, spend, unlockMode } from "../src/storage/wallet";
 import { resetSave, save } from "../src/storage/save";
 import type { LevelDef } from "../src/core/types";
 import { levelsOf } from "../src/levels/levels";
@@ -99,5 +99,25 @@ describe("solo fees", () => {
     leaveLevel();
     expect(enterLevel(l2)).toBe(false);                 // 100 - 55 left: 45 < 55
     expect(coins()).toBe(START_COINS - levelFee(2));
+  });
+});
+
+describe("paid modes", () => {
+  it("are Survival and Waves; the rest are free", () => {
+    resetSave(); delete save.owned;
+    expect(["destination", "collect", "sequence"].every(m => ownsMode(m as never))).toBe(true);
+    expect(ownsMode("survival")).toBe(false);
+    expect(ownsMode("waves")).toBe(false);
+  });
+  it("can't be entered until unlocked, and stay unlocked through Reset progress", () => {
+    resetSave(); delete save.owned; leaveLevel();
+    const [r1] = levelsOf("survival");
+    expect(enterLevel(r1)).toBe(false);
+    expect(unlockMode("survival")).toBe(true);          // the dev / test build unlocks for free
+    expect(enterLevel(r1)).toBe(true);
+    resetSave();
+    expect(ownsMode("survival")).toBe(true);
+    expect(ownsMode("waves")).toBe(false);
+    delete save.owned;
   });
 });

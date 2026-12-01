@@ -5,7 +5,7 @@ import { sfx } from "../audio/audio";
 import { save, writeSave } from "../storage/save";
 import { advance, canPress, newRun, press } from "./rules";
 import { levelFee, levelReward } from "./economy";
-import { earn, spend } from "../storage/wallet";
+import { earn, ownsMode, spend } from "../storage/wallet";
 import { E, endlessStep, endlessTick, startEndless } from "./endless";
 import { endlessLevel } from "../levels/endless";
 
@@ -68,7 +68,7 @@ export const rewardNow = (def: LevelDef): number => levelReward(levelNo(def), !i
 
 /** pay to enter a level (once per entry); false if the balance is short, and nothing starts */
 export function enterLevel(def: LevelDef): boolean {
-  if (!spend(feeNow(def))) return false;
+  if (!ownsMode(def.mode) || !spend(feeNow(def))) return false;
   S.paid = def.id;
   startLevel(def);
   return true;

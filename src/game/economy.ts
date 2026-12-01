@@ -1,3 +1,5 @@
+import type { Mode } from "../core/types";
+
 // ---------------------------------------------------------------------------
 // ECONOMY — what levels and rooms cost and pay, as pure functions of their number (1-based
 // within a mode). Every number the economy is tuned by lives here; the wallet that holds the
@@ -20,6 +22,10 @@ const ROOM_GROWTH = 1.25;
 /** a win pays the fee times this: the first clear, and every clear after it */
 const FIRST_CLEAR = 3;
 const REPLAY = 1.5;
+
+/** the modes that are free to play; every other mode is a one-time unlock (solo and co-op) */
+export const FREE_MODES: readonly Mode[] = ["destination", "collect", "sequence"];
+export const isPaidMode = (m: Mode): boolean => !FREE_MODES.includes(m);
 
 /** prices are whole fives */
 const round5 = (x: number) => Math.round(x / 5) * 5;
