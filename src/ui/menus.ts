@@ -3,12 +3,13 @@ import { sfx } from "../audio/audio";
 import { MODES, levelById, levelsOf } from "../levels/levels";
 import { parseLevel } from "../levels/parse";
 import { roomsOf } from "../levels/rooms";
-import { enterLevel, feeNow, isDone, isOpen, leaveLevel, nextLevel, pause, restart, resume, rewardNow, S, TICK_MS } from "../game/session";
+import { enterLevel, feeNow, isDone, isEndless, isOpen, leaveLevel, nextLevel, pause, restart, resume, rewardNow, S, startEndlessRun, TICK_MS } from "../game/session";
+import { E } from "../game/endless";
 import { newRun, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
 import { drawLobbyFloor, drawPreview, drawSkinThumb } from "../render/draw";
 import { mySkin } from "../render/skins";
-import { ACCENT } from "../render/theme";
+import { ACCENT, GOLD } from "../render/theme";
 import { leaveMatch, M, PLAYER_COLORS, pauseMatch, resumeMatch } from "../game/match";
 import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
@@ -116,6 +117,14 @@ function renderMenu(){
     b.onclick = () => { sfx("click"); soloMode = m.id; save.lastMode = m.id; writeSave(); goLevels(m.id, false); };
     box.appendChild(b);
   }
+  // Endless, the sixth column: free, and where coins come from when they run out
+  const en = document.createElement("button");
+  en.className = "smode endless";
+  en.style.setProperty("--c", GOLD);
+  en.innerHTML = `<i></i><b>${t("endless")}</b><u></u>`
+    + `<small>${save.endlessBest ? t("endless.best", { n: num(save.endlessBest) }) : t("endless.free")}</small>`;
+  en.onclick = () => { sfx("click"); playEndless(); };
+  box.appendChild(en);
   $("soloCleared").textContent = t("ofTotal", { a: cleared, b: all });
   $("meCleared").textContent = `${cleared}/${all}`;
 }
@@ -339,15 +348,20 @@ function selectLevel(def: LevelDef){
     $("liAttempts").textContent = String(save.attempts?.[def.id] || 0); $("liAttemptsL").textContent = t("attempts");
     // the fee to enter and what a win pays; short of coins, Play says how many are missing
     const fee = feeNow(def), short = fee - coins(), prize = rewardNow(def);
-    btn.disabled = !isOpenNow || short > 0;
+    btn.disabled = !isOpenNow;
     btn.innerHTML = !isOpenNow ? t("lv.clearFirst", { n: i })
-      : short > 0 ? t("lv.short", { n: num(short) })
+      : short > 0 ? t("lv.shortEndless", { n: num(short) })
       : (best ? t("playAgain") : t("play")) + feeTag(fee);
     $("liPrize").innerHTML = !isOpenNow ? ""
       : (prize > 0 ? COIN + t(cleared ? "lv.prizeAgain" : "lv.prizeFirst", { n: num(prize) }) : t("lv.prizeNone"))
         + (fee > 0 ? `<small>${t("lv.feeNote")}</small>` : "");
   }
-  btn.onclick = () => { sfx("click"); if (isOpenNow) playAny(def); };
+  btn.onclick = () => {
+    sfx("click");
+    if (!isOpenNow) return;
+    // short of coins, Play goes to Endless to earn them
+    if (!coop && feeNow(def) > coins()) playEndless(); else playAny(def);
+  };
 }
 
 /** Play on the levels screen: a solo level, or a room with the lobby's team */
@@ -364,7 +378,8 @@ export function showPause(){
   // online the room doesn't stop; a guest can't restart it, and leaves the team instead of picking levels
   const guest = isGuestInRoom();
   $("bRestart").hidden = guest;
-  $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : "levels");
+  $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : !M.active && isEndless() ? "endless.menu" : "levels");
+  if (!M.active && isEndless()) $("pauseName").textContent = t("endless");
   $("pauseTitle").textContent = t(M.active && M.net ? "pause.online" : "pause.title");
   show("sPause");
 }
@@ -387,6 +402,32 @@ export function play(def: LevelDef){
   show(null);
   const first = (save.attempts?.[def.id] || 0) === 0;
   toast(first ? levelHint(def) : "");
+}
+
+/** a new Endless run: free, gold, and a hit ends it */
+export function playEndless(){
+  startEndlessRun();
+  setAccent(GOLD);
+  $("hName").textContent = t("endless");
+  $("hMode").textContent = save.endlessBest ? t("endless.best", { n: num(save.endlessBest) }) : t("endless.free");
+  $("hGoalLabel").textContent = t("hud.goal.coins");
+  $("hTeam").classList.remove("on");
+  show(null);
+  toast(save.endlessBest ? "" : t("endless.tip"));
+}
+
+/** the run ended on a hit: what it earned */
+function onEndlessOver(){
+  const best = save.endlessBest || 0;
+  $("enPrize").innerHTML = `${COIN}+${num(E.coins)}`;
+  const isBest = E.coins > 0 && E.coins >= best;
+  $("enBest").textContent = isBest ? t("endless.newBest") : t("endless.best", { n: num(best) });
+  $("enBest").classList.toggle("best", isBest);
+  $("enTime").textContent = fmtTime(S.run?.tick || 0);
+  $("enSteps").textContent = String(E.steps);
+  $("enBalance").textContent = num(coins());
+  toast("");
+  show("sEndless");
 }
 
 let toastTimer = 0;
@@ -417,6 +458,12 @@ function onWin(){
 export function syncHud(){
   if (M.active) { syncRoomHud(); return; }
   const r = S.run; if (!r) return;
+  if (isEndless()) {
+    const v = num(E.coins), el = $("hGoalVal");
+    if (el.textContent !== v) el.textContent = v;
+    $("attempt").classList.remove("on");
+    return;
+  }
   const [a, b] = progress(r);
   const v = r.lv.def.mode === "survival"
     ? t("secs", { n: Math.max(0, (b - a) * r.lv.beat * TICK_MS / 1000).toFixed(0) })
@@ -438,11 +485,13 @@ export function back(): boolean {
   if (screenOn("sHow")) { goMenu(tab); return true; }
   if (screenOn("sRoom")) { lobbyBack(); return true; }
   if (screenOn("sRoomOver")) { roomLevels(); return true; }
+  if (screenOn("sEndless")) { goMenu(); return true; }
   return false;
 }
 
 export function initMenus(){
   S.onWin = onWin;
+  S.onEndlessOver = onEndlessOver;
   initRoom();
   initBoots();
   initFriendsTab();
@@ -465,9 +514,12 @@ export function initMenus(){
   on("bResume", unpause);
   on("bRestart", () => {
     if (M.active) { againRoom(); return; }
+    if (isEndless()) { playEndless(); return; }          // the run so far is banked; a new one starts
     S.attempt++; restart(); show(null);
   });
-  on("bPauseLevels", () => { if (M.active) roomLevels(); else goLevels(S.def?.mode, false); });
+  on("bPauseLevels", () => { if (M.active) roomLevels(); else if (isEndless()) goMenu(); else goLevels(S.def?.mode, false); });
+  on("bEnAgain", playEndless);
+  on("bEnMenu", () => goMenu());
   on("bNext", () => { const n = S.def && nextLevel(S.def); if (n) play(n); });
   on("bRetry", () => { S.attempt++; play(S.def!); });
   on("bWinLevels", () => goLevels(S.def?.mode, false));

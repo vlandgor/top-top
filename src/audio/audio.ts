@@ -113,7 +113,7 @@ function stepHz(right: boolean): number {
   return midiHz(degMidi(harmony.root, harmony.scale, harmony.chord + (right ? 4 : 0)) + 12);
 }
 
-export type Sound = "stepL" | "stepR" | "bump" | "pick" | "die" | "win" | "beat" | "click";
+export type Sound = "stepL" | "stepR" | "bump" | "pick" | "die" | "win" | "beat" | "click" | "coin" | "bonus";
 export function sfx(s: Sound, n = 0){
   if (!ctx || !sfxBus || !soundOn()) return;
   const t = ctx.currentTime, b = sfxBus;
@@ -135,5 +135,8 @@ export function sfx(s: Sound, n = 0){
     // the beat as a tick, only when there is no music to carry it
     case "beat": if (!musicOn()) noise(b, t, 0.025, n % 4 === 0 ? 0.07 : 0.035, 6000); break;
     case "click": tone(b, t, 660, 0.04, { type: "square", vol: 0.05 }); break;
+    // Endless: a coin is a soft high blip under the step; a ×10 runs up the chord
+    case "coin": tone(b, t + 0.03, pickHz(6), 0.07, { vol: 0.05 }); break;
+    case "bonus": for (let i = 0; i < 4; i++) tone(b, t + i * 0.05, pickHz(3 + i), 0.14, { vol: 0.13 }); break;
   }
 }

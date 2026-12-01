@@ -4,12 +4,13 @@ import { RESPAWN_TICKS } from "../game/room";
 import { nextTileOf } from "../game/rules";
 import { sentryAt, sweepAt } from "../game/hazards";
 import { itemLive } from "../game/rules";
-import { RETRY_MS, S, tickF, type SwingAnim } from "../game/session";
+import { isEndless, RETRY_MS, S, tickF, type SwingAnim } from "../game/session";
+import { BONUS_X, E } from "../game/endless";
 import { ctx as mainCtx, view } from "./canvas";
 import { drawBoot, type BootStyle } from "./boot";
 import { t } from "../i18n";
 import { mySkin, skinOfPlayer, type Skin } from "./skins";
-import { ACCENT, C, mix, rgba } from "./theme";
+import { accentOf, C, GOLD, mix, rgba } from "./theme";
 import { LEVELS } from "../levels/levels";
 import { parseLevel } from "../levels/parse";
 import { ROOMS } from "../levels/rooms";
@@ -80,14 +81,16 @@ export function draw(){
     ctx.translate(Math.sin(S.now * 90) * a, Math.cos(S.now * 70) * a);
   }
   drawBoard();
-  if (r.status === "play") drawNext(r.lv, r.boots, ACCENT[r.lv.def.mode]);
+  if (isEndless()) drawBonus(r.lv);
+  if (r.status === "play") drawNext(r.lv, r.boots, accentOf(r.lv.def));
   const skin = mySkin();
   drawPair(r.lv, r.boots, S.anim, heading, (_who, lifted) => dead
     ? { ...DEAD_STYLE, glowSize: L.s * 0.5, skin }
     : { body: C.boot, edge: C.teal, detail: "#2a8f82", glow: C.teal, glowSize: L.s * (lifted ? 0.6 : 0.3), skin });
+  if (isEndless()) drawPops();
   ctx.restore();
   if (dead) { ctx.fillStyle = rgba(C.hazard, 0.28 * (1 - deadK)); ctx.fillRect(0, 0, view.w, view.h); }
-  if (r.status === "won") drawWin(r, ACCENT[r.lv.def.mode]);
+  if (r.status === "won") drawWin(r, accentOf(r.lv.def));
 }
 
 /**
@@ -106,7 +109,7 @@ export function drawPreview(c: CanvasRenderingContext2D, w: number, h: number, r
 
 /** the floor, hazards, lights and goal: everything but the boots */
 function drawBoard(){
-  const r = F.b, lv = r.lv, accent = ACCENT[lv.def.mode];
+  const r = F.b, lv = r.lv, accent = accentOf(lv.def);
   const beatF = F.tf / lv.beat, beat = Math.floor(beatF), frac = beatF - beat;
   drawFloor(lv, frac, accent);
   drawSweeps(lv, beatF);
@@ -125,7 +128,7 @@ export function drawDemo(c: CanvasRenderingContext2D, w: number, h: number, r: R
   F = { b: r, tf: (t * 1000) / tickMs, now: t, live: false, picked: S.pickedAt };
   L = layoutIn(r.lv, 4, 4, w - 8, h - 8, 64);
   drawBoard();
-  const accent = ACCENT[r.lv.def.mode];
+  const accent = accentOf(r.lv.def);
   if (r.status === "play") drawNext(r.lv, r.boots, accent);
   const skin = mySkin();
   drawPair(r.lv, r.boots, null, [0, 0], () => ({ body: C.boot, edge: C.teal, detail: "#2a8f82", glow: C.teal, glowSize: L.s * 0.3, skin }));
@@ -226,6 +229,32 @@ function drawItems(r: Board, beat: number, accent: string){
     ctx.beginPath(); ctx.arc(x, y, s * 0.06, 0, Math.PI * 2);
     ctx.fillStyle = rgba("#ffffff", 0.85 * a); ctx.fill();
   });
+}
+
+// ---- Endless: the gold ×10 tile, and the coins rising from each paying step --------------
+function drawBonus(lv: Level){
+  const b = E.bonus; if (!b) return;
+  const left = (b.until - F.tf / lv.beat), blink = left < 2 ? 0.45 + 0.55 * Math.abs(Math.sin(F.now * 10)) : 1;
+  const pulse = 0.5 + 0.5 * Math.sin(F.now * 6);
+  panel(b.x, b.y, rgba(GOLD, 0.55 * blink), L.s * (0.4 + 0.3 * pulse), 0.12);
+  outline(b.x, b.y, rgba(GOLD, blink), 2.5, 0.08);
+  ctx.fillStyle = rgba("#2a1d00", blink);
+  ctx.font = `900 ${Math.round(L.s * 0.3)}px ui-sans-serif,system-ui,sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(`×${BONUS_X}`, cx(b.x), cy(b.y) + 1);
+}
+function drawPops(){
+  for (const p of E.pops) {
+    const k = (F.now - p.at) / (p.n > 1 ? 1.1 : 0.6);
+    if (k < 0 || k >= 1) continue;
+    const big = p.n > 1;
+    ctx.globalAlpha = 1 - k * k;
+    ctx.fillStyle = GOLD; ctx.shadowColor = GOLD; ctx.shadowBlur = big ? 14 : 6;
+    ctx.font = `800 ${Math.round(L.s * (big ? 0.42 : 0.26))}px ui-sans-serif,system-ui,sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(`+${p.n}`, cx(p.x), cy(p.y) - L.s * (0.35 + 0.6 * ease(k)));
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  }
 }
 
 // ---- where each button sends its boot ----------------------------------------------------
@@ -356,8 +385,8 @@ function drawRoom(){
   if (M.phase === "count") {
     const left = COUNTDOWN_S - inPhase;
     bigText(String(Math.max(1, Math.ceil(left))), 1 - (left - Math.floor(left)), PLAYER_COLORS[Math.max(0, M.you)]);
-  } else if (M.phase === "play" && inPhase < 0.6 && r.tick < 6) bigText(t("board.go"), inPhase / 0.6, ACCENT[lv.def.mode]);
-  if (M.phase === "over") bigText(t(r.status === "won" ? "board.cleared" : r.why === "time" ? "board.time" : "board.out"), Math.max(0, inPhase - 0.5) * 2, r.status === "won" ? ACCENT[lv.def.mode] : C.hazard);
+  } else if (M.phase === "play" && inPhase < 0.6 && r.tick < 6) bigText(t("board.go"), inPhase / 0.6, accentOf(lv.def));
+  if (M.phase === "over") bigText(t(r.status === "won" ? "board.cleared" : r.why === "time" ? "board.time" : "board.out"), Math.max(0, inPhase - 0.5) * 2, r.status === "won" ? accentOf(lv.def) : C.hazard);
 }
 
 /**

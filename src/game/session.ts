@@ -6,12 +6,15 @@ import { save, writeSave } from "../storage/save";
 import { advance, canPress, newRun, press } from "./rules";
 import { levelFee, levelReward } from "./economy";
 import { earn, spend } from "../storage/wallet";
+import { E, endlessStep, endlessTick, startEndless } from "./endless";
+import { endlessLevel } from "../levels/endless";
 
 // ---------------------------------------------------------------------------
 // SESSION — the live game around the pure rules: real time, input buffering, instant retry,
 // attempts and results. Rendering and menus read S; only this file changes it.
 // A level's fee is paid on entering it (enterLevel): retries are free until the player leaves
-// it or wins it, and a win pays its reward.
+// it or wins it, and a win pays its reward. Endless (startEndlessRun) is free: its steps pay
+// coins as they happen, and a hit ends the run.
 // ---------------------------------------------------------------------------
 
 /** one tick of game time. hazards step every lv.beat ticks (4 by default: 120 bpm) */
@@ -52,6 +55,8 @@ export const S = {
   /** the coins the last win paid, for the win screen */
   reward: 0,
   onWin: null as null | (() => void),
+  /** Endless: the run ended on a hit */
+  onEndlessOver: null as null | (() => void),
 };
 
 /** a solo level's number within its mode, 1-based: what its price is set by */
@@ -70,7 +75,21 @@ export function enterLevel(def: LevelDef): boolean {
 }
 
 /** the player left the level for a menu: the next entry pays again */
-export function leaveLevel(){ S.paid = null; }
+export function leaveLevel(){ keepEndlessBest(); S.paid = null; }
+
+/** a new Endless run on a fresh board; free */
+export function startEndlessRun(){
+  keepEndlessBest();
+  const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+  S.paid = null;
+  startLevel(endlessLevel(seed));
+  startEndless(S.run!, seed);
+}
+export const isEndless = (): boolean => !!S.def?.endless;
+/** an Endless run that ends any way (a hit, Restart, leaving) may set the best */
+function keepEndlessBest(){
+  if (isEndless() && E.coins > (save.endlessBest || 0)) { save.endlessBest = E.coins; writeSave(); }
+}
 
 export function startLevel(def: LevelDef){
   const fresh = S.def?.id !== def.id;
@@ -90,7 +109,7 @@ export function restart(){
 export function input(who: Boot){
   const r = S.run;
   if (S.screen !== "play" || !r) return;
-  if (r.status === "dead") { retry(); return; }        // tapping through the flash retries at once
+  if (r.status === "dead") { if (!isEndless()) retry(); return; }   // tapping through the flash retries at once
   if (r.status !== "play") return;
   if (canPress(r)) doPress(who); else S.buffered = who === 0 ? 1 : 2;
 }
@@ -104,6 +123,10 @@ function doPress(who: Boot){
   S.anim = { t0: S.now, idx: who, pivot, from, to: { ...r.boots[who] }, back };
   sfx(back ? "bump" : who ? "stepR" : "stepL");
   afterChange(before);
+  if (isEndless() && r.status === "play") {
+    const n = endlessStep(r, who, S.now);
+    if (n) { earn(n); sfx(n > 1 ? "bonus" : "coin"); }
+  }
 }
 
 /** pickups, death and win after the rules moved anything */
@@ -119,6 +142,11 @@ function afterChange(gotBefore: number){
 
 function onDeath(){
   S.deadAt = S.now; S.buffered = 0;
+  if (isEndless()) {
+    keepEndlessBest();
+    sfx("die");
+    return;
+  }
   bumpAttempts();
   sfx("die");
 }
@@ -153,7 +181,12 @@ export function update(dt: number){
   S.now += dt;
   const r = S.run;
   if (!r || S.screen !== "play") return;
-  if (r.status === "dead") { if (S.now - S.deadAt > RETRY_MS / 1000) retry(); return; }
+  if (r.status === "dead") {
+    // Endless: the run is over, and its results show after the hit has sunk in
+    if (isEndless()) { if (S.now - S.deadAt > 0.9) { S.screen = "won"; S.onEndlessOver?.(); } return; }
+    if (S.now - S.deadAt > RETRY_MS / 1000) retry();
+    return;
+  }
   if (r.status === "won") {
     if (S.onWin && S.now - S.wonAt > 0.7) { S.screen = "won"; S.onWin(); }
     return;
@@ -165,6 +198,7 @@ export function update(dt: number){
     const before = r.got;
     advance(r);
     afterChange(before);
+    if (r.status === "play" && isEndless()) endlessTick(r);
     if (r.status === "play" && S.buffered) { const b = S.buffered; S.buffered = 0; doPress(b === 1 ? 0 : 1); }
   }
   const beat = Math.floor(r.tick / r.lv.beat);

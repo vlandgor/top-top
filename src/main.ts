@@ -43,7 +43,8 @@ function transport(): Transport | null {
     };
   }
   if (S.def && S.lv && (S.screen === "play" || S.screen === "paused"))
-    return { id: S.def.id, track: S.def.mode, beat: S.lv.beat, tickF: tickF(), playing: S.screen === "play" && S.run?.status === "play" };
+    // Endless plays Waves' floating track: it is the relaxed way to play
+    return { id: S.def.id, track: S.def.endless ? "waves" : S.def.mode, beat: S.lv.beat, tickF: tickF(), playing: S.screen === "play" && S.run?.status === "play" };
   return null;
 }
 

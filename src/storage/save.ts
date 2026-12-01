@@ -24,6 +24,8 @@ export interface Save {
   music?: number;
   /** the coin balance (storage/wallet.ts); left out, a new player's START_COINS */
   coins?: number;
+  /** Endless: the most coins one run earned */
+  endlessBest?: number;
 }
 
 const SAVE_KEY = "topTop.v1";

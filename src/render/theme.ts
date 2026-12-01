@@ -18,6 +18,11 @@ export const ACCENT: Record<Mode, string> = {
   waves: "#4db8ff",
 };
 
+/** Endless and coins */
+export const GOLD = "#ffc94d";
+/** a level's colour: its mode's, or gold for Endless */
+export const accentOf = (def: { mode: Mode; endless?: boolean }): string => def.endless ? GOLD : ACCENT[def.mode];
+
 /** "#rrggbb" + alpha 0..1 -> rgba() */
 export function rgba(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16);

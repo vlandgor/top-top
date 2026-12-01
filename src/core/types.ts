@@ -80,6 +80,8 @@ export interface LevelDef {
    * a 4th, each "x,y x,y"
    */
   more?: string[];
+  /** an Endless board (levels/endless.ts): a hit ends the run instead of retrying */
+  endless?: boolean;
   /** a one-line tip shown on the level's first attempt */
   hint?: string;
   /**
