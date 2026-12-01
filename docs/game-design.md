@@ -239,6 +239,9 @@ sign-in now, friends and online rooms next. Schema changes live in `supabase/mig
   cleanly). A player can read and rename only their own profile; the code is fixed.
 - **Never in the way.** The game doesn't wait for the network: offline it plays on and tries
   again when the phone is back online or the app comes back to the front.
+- **Your name:** while it is still *Player*, a small panel asks *What should friends call you?*
+  on the main menu, once per app start (*Later* puts it off). Settings → Account → Name opens the
+  same panel to change it (`src/ui/name.ts`).
 - **Settings → Account** (the first section): your name (tap to change), your friend code (tap
   to copy), Guest, and Offline with Try again when the server can't be reached
   (`src/net/account.ts`, `src/net/backend.ts`).

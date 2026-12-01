@@ -7,7 +7,8 @@ import { mySkin } from "../render/skins";
 import { resetSave, writeSave } from "../storage/save";
 import { $ } from "./menus";
 import { openHowTo } from "./howto";
-import { A, connect, NAME_MAX, NAME_MIN, onAccount, rename } from "../net/account";
+import { A, connect, onAccount } from "../net/account";
+import { openNamePanel } from "./name";
 import { deviceLang, lang, langName, LANGS, langSetting, setLang, t, type LangId } from "../i18n";
 
 // ---------------------------------------------------------------------------
@@ -138,13 +139,7 @@ function wire(){
   const retry = document.getElementById("accRetry");
   if (retry) retry.onclick = () => { sfx("click"); connect(); };
   const name = document.getElementById("accName");
-  if (name) name.onclick = async () => {
-    sfx("click");
-    const v = prompt(t("set.nameAsk", { a: NAME_MIN, b: NAME_MAX }), A.profile?.name ?? "");
-    if (v === null || v.trim() === A.profile?.name) return;
-    if (!(await rename(v))) alert(t("set.nameBad", { a: NAME_MIN, b: NAME_MAX }));
-    render();
-  };
+  if (name) name.onclick = () => { sfx("click"); openNamePanel(false); };
   const code = document.getElementById("accCode");
   if (code) code.onclick = () => {
     sfx("click");

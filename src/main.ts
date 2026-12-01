@@ -11,6 +11,7 @@ import { initAccount } from "./net/account";
 import { initFriends } from "./net/friends";
 import { initParty } from "./net/party";
 import { initInvites } from "./ui/invites";
+import { initNamePanel } from "./ui/name";
 import { initCanvas, resize } from "./render/canvas";
 import { draw } from "./render/draw";
 import { drawPreviews, goMenu, initMenus, syncHud } from "./ui/menus";
@@ -58,7 +59,7 @@ window.addEventListener("pointerdown", lockLandscape, { once: true });
 initI18n(); initAudio(); setTickMs(TICK_MS); initCanvas(); initControls(); initMenus(); initNative(); initDev();
 // what friends see you doing; set up before signing in so the first presence is right
 initFriends(() => M.active ? "room" : S.screen === "play" || S.screen === "paused" || S.screen === "won" ? "solo" : "menus");
-initParty(); initInvites();
+initParty(); initInvites(); initNamePanel();
 initAccount();
 resize(); goMenu();
 requestAnimationFrame(loop);

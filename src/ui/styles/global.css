@@ -495,3 +495,20 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 #inviteBar [hidden]{display:none}
 .slot.invited i{animation:ibPulse 1.2s ease-in-out infinite}
 @keyframes ibPulse{50%{opacity:.3}}
+
+/* ---- your name: a small panel over the menus ---- */
+#namePanel{position:absolute;inset:0;z-index:40;display:flex;align-items:flex-start;justify-content:center;
+  padding-top:clamp(12px,9vh,48px);background:rgba(3,6,7,.72);backdrop-filter:blur(3px)}
+#namePanel[hidden]{display:none}
+#npBox{width:min(420px,calc(100% - 32px));display:flex;flex-direction:column;gap:8px;text-align:left;
+  padding:clamp(14px,4vh,22px) 22px;border-radius:18px;background:#0b1114;border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.6)}
+#npBox h3{margin:0;font-size:clamp(17px,5.4vh,22px);font-weight:800}
+#npBox p{margin:0 0 4px;color:var(--dim);font-size:12.5px;line-height:1.4}
+#npBox .eyebrow{color:var(--teal);font-size:9.5px}
+#npInput{height:clamp(38px,12vh,46px);box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+  color:var(--txt);font:inherit;font-size:17px;font-weight:700;padding:0 14px;user-select:text;-webkit-user-select:text;outline:none}
+#npInput:focus{border-color:var(--teal)}
+#npInput::placeholder{color:#3b4d50}
+#npMsg{min-height:14px;font-size:11px;color:var(--coral)}
+.nprow{display:flex;justify-content:flex-end;gap:10px}
+.nprow .big{min-width:110px}

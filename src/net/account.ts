@@ -12,6 +12,8 @@ export interface Profile { id: string; name: string; code: string }
 export type AccountStatus = "connecting" | "online" | "offline";
 
 export const NAME_MIN = 2, NAME_MAX = 16;
+/** the name the database gives every new player, until they pick one */
+export const DEFAULT_NAME = "Player";
 
 export const A = {
   status: "connecting" as AccountStatus,
@@ -47,7 +49,7 @@ async function run(){
     const auth = backend().auth;
     let { data: { session } } = await auth.getSession();
     if (!session) {
-      const { data, error } = await auth.signInAnonymously({ options: { data: { name: "Player" } } });
+      const { data, error } = await auth.signInAnonymously({ options: { data: { name: DEFAULT_NAME } } });
       if (error) throw error;
       session = data.session;
     }

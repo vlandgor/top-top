@@ -37,6 +37,17 @@
          Play: multiplayer on top, the solo modes below. Boots: the skins and the chosen pair.
          Friends: one list with the action on each row, your code and add-by-code beside it.
          Settings: its sections on the left, the open one on the right. Awards is still to come -->
+    <!-- your name: asked once while it is still the default, and from Settings -> Account (name.ts) -->
+    <div id="namePanel" hidden>
+      <form id="npBox" novalidate>
+        <div class="eyebrow" id="npTag"></div>
+        <h3 id="npTitle"></h3>
+        <p id="npSub"></p>
+        <input id="npInput" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <small id="npMsg"></small>
+        <div class="nprow"><button type="button" class="fpill text" id="npLater"></button><button type="submit" class="fpill fill big" id="npSave"></button></div>
+      </form>
+    </div>
     <!-- an invite to play (or why a team ended), over whichever menu is showing (invites.ts) -->
     <div id="inviteBar" hidden><span id="ibText"></span><button class="fpill fill" id="ibJoin"></button><button class="fpill text" id="ibLater"></button></div>
     <section class="screen" id="sMenu">
