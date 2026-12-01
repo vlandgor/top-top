@@ -2,7 +2,8 @@ import type { LevelDef } from "../core/types";
 import { sfx } from "../audio/audio";
 import type { SkillId } from "../game/bot";
 import type { Boot } from "../core/types";
-import { bestKey, hostOver, leaveMatch, M, PLAYER_COLORS, remotePress, restartMatch, startMatch, startOnline, takeOver, type Final, type MatchNet, type Slot } from "../game/match";
+import { bestKey, hostOver, leaveMatch, M, payRoom, PLAYER_COLORS, remotePress, restartMatch, startMatch, startOnline, takeOver, type Final, type MatchNet, type Slot } from "../game/match";
+import { coins } from "../storage/wallet";
 import { beatsLeft, teamLives } from "../game/room";
 import { TICK_MS } from "../game/session";
 import { parseLevel } from "../levels/parse";
@@ -10,7 +11,7 @@ import { forPlayers, ROOMS } from "../levels/rooms";
 import { drawLobbyFloor } from "../render/draw";
 import { ACCENT } from "../render/theme";
 import { save, writeSave } from "../storage/save";
-import { levelHint, levelName, listOf, t, tn } from "../i18n";
+import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
 import { A } from "../net/account";
 import { INVITE_MS, invite, leave, myId, netNow, onHosting, onParty, onPartyMsg, P, partySend, publishLobby, uninvite, type SeatWire } from "../net/party";
 import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, toast } from "./menus";
@@ -120,6 +121,22 @@ export function roomGoal(def: LevelDef): string {
   }
 }
 
+// ---- coins: every person pays from their own wallet, so the host needs to know who can --------
+/** the host's view of each friend's balance, as their phones last reported it */
+const wallets = new Map<string, number>();
+/** a guest tells the host what they have; on joining, and after paying or winning */
+function reportCoins(){ if (P.role === "guest") partySend("coins", { c: coins() }); }
+onPartyMsg("coins", m => { if (P.role === "host" && m.from) wallets.set(m.from, Number(m.c) || 0); });
+/** who in the team can't pay this fee: you, and friends whose phones said so. Bots play free */
+export function teamShort(fee: number): string[] {
+  if (fee <= 0) return [];
+  const out = coins() < fee ? [t("coop.you")] : [];
+  for (const o of others) if (isPerson(o) && (wallets.get(o.player) ?? Infinity) < fee) out.push(esc(o.name));
+  return out;
+}
+/** friends from other phones are in the team */
+export const withPeople = () => others.some(isPerson);
+
 // ---- hosting: the seats as everyone sees them ------------------------------------------------
 function wire(): SeatWire[] {
   return [{ k: "player", id: myId(), name: A.profile?.name ?? "" }, ...others.map((o): SeatWire =>
@@ -213,6 +230,7 @@ function renderSlots(){
   });
   $("lobbyHint").textContent = guest ? t("coop.hostSets") : t("coop.tapSeat");
   renderTeam();
+  reportCoins();
 }
 
 /** the host (or you, alone) taps a seat: a person can be removed, an invite taken back, a bot friend let go */
@@ -282,6 +300,7 @@ export function drawLobby(){
 export function startRoom(def: LevelDef){
   if (teamSize() < 2 || P.role === "guest") return;
   if (together()) { startTogether(def); return; }
+  if (!payRoom(def)) return;
   startMatch(def, slots());
   enterRoom();
 }
@@ -309,6 +328,7 @@ function onlineSlots(seats: SeatWire[], host: boolean): Slot[] {
 
 /** the host starts a room for everyone */
 function startTogether(def: LevelDef){
+  if (!payRoom(def)) { roomLevels(); return; }
   const seats = wire(), seed = (Math.random() * 2 ** 31) | 0, startAt = netNow() + START_LEAD_MS;
   partySend("start", { room: def.id, seed, startAt, seats });
   startOnline(def, onlineSlots(seats, true), seed, startAt, true, net);
@@ -320,6 +340,8 @@ function stopTogether(){ if (M.net && M.host) partySend("stop"); }
 onPartyMsg("start", m => {
   if (P.role !== "guest" || m.from !== P.hostId) return;
   const def = ROOMS.find(r => r.id === m.room); if (!def) return;
+  // a guest pays their own fee; the host checked they could. If not, they play for no reward
+  payRoom(def); reportCoins();
   startOnline(def, onlineSlots(m.seats as SeatWire[], false), Number(m.seed), Number(m.startAt), false, net);
   enterRoom();
 });
@@ -395,12 +417,16 @@ function onOver(){
   const guest = isGuestInRoom();
   $("bRoomAgain").hidden = guest; $("bRoomLevels").hidden = guest;
   $("roWait").hidden = !guest;
+  $("roPrize").innerHTML = M.reward > 0 ? `<i class="coin"></i>+${num(M.reward)}` : "";
+  reportCoins();
   show("sRoomOver");
 }
 
 /** play the room again: online the host starts it again for everyone */
 export function againRoom(){
   if (M.net) { if (M.host && M.def) startTogether(M.def); return; }
+  // free until a win used the fee up; then it pays again (or, short of coins, back to the rooms)
+  if (!M.def || !payRoom(M.def)) { roomLevels(); return; }
   M.active = true; restartMatch(); enterRoom();
 }
 /** from a room (results or pause) back to that mode's co-op levels */

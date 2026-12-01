@@ -10,18 +10,18 @@ import { save, writeSave } from "../storage/save";
 import { drawLobbyFloor, drawPreview, drawSkinThumb } from "../render/draw";
 import { mySkin } from "../render/skins";
 import { ACCENT, GOLD } from "../render/theme";
-import { leaveMatch, M, PLAYER_COLORS, pauseMatch, resumeMatch } from "../game/match";
+import { leaveMatch, M, PLAYER_COLORS, pauseMatch, resumeMatch, roomFeeNow, roomRewardNow, clearedBefore } from "../game/match";
 import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
-import { levelHint, levelName, num, t, tn } from "../i18n";
+import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
 import { canUnlock, coins, ownsMode, unlockMode } from "../storage/wallet";
 
 const COIN = `<i class="coin"></i>`;
 /** a price after a button's label; nothing when it's free */
 const feeTag = (fee: number) => fee > 0 ? `<span class="fee">${COIN}${num(fee)}</span>` : "";
-import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamSize } from "./room";
+import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamShort, teamSize, withPeople } from "./room";
 
 // ---------------------------------------------------------------------------
 // MENUS — one overlay, one screen at a time, plus the in-game HUD.
@@ -340,9 +340,15 @@ function selectLevel(def: LevelDef){
     $("liTime").textContent = best === undefined ? "–" : def.mode === "survival" ? "✓" : fmtTime(best);
     $("liTimeL").textContent = def.mode === "survival" ? t("lv.survived") : t("lv.teamBest");
     $("liAttempts").textContent = String(teamSize()); $("liAttemptsL").textContent = t("players");
-    btn.disabled = false;
-    btn.textContent = t("lv.playTeam", { n: teamSize() });
-    $("liPrize").innerHTML = "";
+    // every person pays the fee; short of coins, nobody starts (alone with bots: off to Endless)
+    const fee = roomFeeNow(def), short = teamShort(fee), mine = fee - coins(), prize = roomRewardNow(def);
+    const toEndless = short.length === 1 && mine > 0 && !withPeople();
+    btn.disabled = short.length > 0 && !toEndless;
+    btn.innerHTML = toEndless ? t("lv.shortEndless", { n: num(mine) })
+      : short.length ? t("coop.short", { list: listOf(short) })
+      : t("lv.playTeam", { n: teamSize() }) + feeTag(fee);
+    $("liPrize").innerHTML = COIN + t(clearedBefore(def) ? "lv.prizeAgainEach" : "lv.prizeFirstEach", { n: num(prize) })
+      + `<small>${t("coop.feeNote")}</small>`;
   } else {
     const best = save.done?.[def.id];
     $("liPresses").textContent = best?.presses != null ? String(best.presses) : "–"; $("liPressesL").textContent = t("presses");
@@ -371,7 +377,8 @@ function selectLevel(def: LevelDef){
     sfx("click");
     if (!isOpenNow) return;
     // short of coins, Play goes to Endless to earn them
-    if (!coop && feeNow(def) > coins()) playEndless(); else playAny(def);
+    const fee = coop ? roomFeeNow(def) : feeNow(def);
+    if (fee > coins() && !(coop && withPeople())) playEndless(); else playAny(def);
   };
 }
 

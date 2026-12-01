@@ -1,7 +1,9 @@
 import type { Boot, LevelDef, Level } from "../core/types";
 import { sfx } from "../audio/audio";
 import { parseLevel } from "../levels/parse";
-import { forPlayers } from "../levels/rooms";
+import { forPlayers, roomsOf } from "../levels/rooms";
+import { roomFee, roomReward } from "./economy";
+import { earn, spend } from "../storage/wallet";
 import { save, writeSave } from "../storage/save";
 import { Bot, SKILLS, type SkillId } from "./bot";
 import { advanceRoom, canPressPair, newRoom, pressPair, type Room } from "./room";
@@ -92,7 +94,27 @@ export const M = {
   snaps: new Map<number, Room>(),
   /** online, a guest: the host's result, once it has come */
   final: null as Final | null,
+  /** the room this player's fee covers: Play again is free until a win uses it up or they leave */
+  paidFor: null as string | null,
+  /** the coins the last win paid this player */
+  reward: 0,
 };
+
+// ---- coins: every person pays a room's fee from their own wallet; bots play free ------------
+/** a room's number within its mode, 1-based: what its price is set by */
+export const roomNo = (def: LevelDef): number => roomsOf(def.mode).indexOf(def) + 1;
+/** coins this player pays to start the room now: nothing while their fee still covers it */
+export const roomFeeNow = (def: LevelDef): number => M.paidFor === def.id ? 0 : roomFee(roomNo(def));
+/** whether this player has cleared the room before, with a team of any size */
+export const clearedBefore = (def: LevelDef): boolean => Object.keys(save.roomBest || {}).some(k => k.startsWith(def.id + "/"));
+/** coins a win of this room pays this player now */
+export const roomRewardNow = (def: LevelDef): number => roomReward(roomNo(def), !clearedBefore(def));
+/** pay to start a room; false (nothing paid) when the balance is short */
+export function payRoom(def: LevelDef): boolean {
+  if (!spend(roomFeeNow(def))) return false;
+  M.paidFor = def.id;
+  return true;
+}
 
 export function startMatch(def: LevelDef, slots: Slot[]){
   M.net = null; M.host = true;
@@ -122,11 +144,12 @@ export function restartMatch(){
   M.acc = 0; M.buffered = 0; M.pickedAt.clear();
   M.anims = M.slots.map(() => null);
   M.diedAt = M.slots.map(() => -9); M.spawnAt = M.slots.map(() => -9);
-  M.inputs = new Map(); M.snaps = new Map([[0, cloneRoom(M.room)]]); M.final = null;
+  M.inputs = new Map(); M.snaps = new Map([[0, cloneRoom(M.room)]]); M.final = null; M.reward = 0;
   setPhase("count");
 }
 
-export function leaveMatch(){ M.active = false; M.room = null; M.net = null; }
+/** out of the room for the lobby, the levels or the menu: the next start pays again */
+export function leaveMatch(){ M.active = false; M.room = null; M.net = null; M.paidFor = null; }
 
 /** online, the host: a player left mid-room, so a bot plays their pair from now on */
 export function takeOver(pair: number, skill: SkillId = "normal"){
@@ -343,7 +366,12 @@ export function resumeMatch(){ if (M.active && !M.net && M.phase === "paused") s
 /** the team's best clear of a room, per player count */
 export const bestKey = (id: string, players: number) => `${id}/${players}`;
 function recordWin(){
-  const k = bestKey(M.def!.id, M.slots.length), t = M.room!.tick;
+  // the win pays (if this player paid to play it) and uses the entry up
+  const def = M.def!;
+  M.reward = M.paidFor === def.id ? roomRewardNow(def) : 0;
+  earn(M.reward);
+  M.paidFor = null;
+  const k = bestKey(def.id, M.slots.length), t = M.room!.tick;
   save.roomBest = save.roomBest || {};
   if (!save.roomBest[k] || t < save.roomBest[k]) { save.roomBest[k] = t; writeSave(); }
 }

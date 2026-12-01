@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { levelFee, levelReward, roomFee, roomReward, START_COINS } from "../src/game/economy";
+import { leaveMatch, M, payRoom, roomFeeNow, roomRewardNow, startMatch, updateMatch } from "../src/game/match";
+import { roomsOf } from "../src/levels/rooms";
 import { canAfford, coins, earn, ownsMode, spend, unlockMode } from "../src/storage/wallet";
 import { resetSave, save } from "../src/storage/save";
 import type { LevelDef } from "../src/core/types";
@@ -119,5 +121,34 @@ describe("paid modes", () => {
     expect(ownsMode("survival")).toBe(true);
     expect(ownsMode("waves")).toBe(false);
     delete save.owned;
+  });
+});
+
+describe("co-op fees", () => {
+  // a room played to the end on this phone by a team of Pro bots
+  const playOut = () => { for (let i = 0; i < 4000 && M.phase !== "over"; i++) updateMatch(TICK_MS / 1000); };
+  const team = Array.from({ length: 3 }, () => ({ kind: "bot" as const, skill: "hard" as const }));
+  const [room1] = roomsOf("collect");
+
+  it("charges each start, pays a win, and Play again after a win pays again", () => {
+    resetSave(); leaveMatch();
+    expect(roomFeeNow(room1)).toBe(roomFee(1));
+    expect(payRoom(room1)).toBe(true);
+    expect(coins()).toBe(START_COINS - roomFee(1));
+    expect(roomFeeNow(room1)).toBe(0);                 // a restart before winning is free
+    startMatch(room1, team); playOut();
+    expect(M.room!.status).toBe("won");
+    expect(M.reward).toBe(roomReward(1, true));
+    expect(coins()).toBe(START_COINS - roomFee(1) + roomReward(1, true));
+    expect(roomFeeNow(room1)).toBe(roomFee(1));        // the win used the entry up
+    expect(roomRewardNow(room1)).toBe(roomReward(1, false));
+    leaveMatch();
+  });
+
+  it("won't start a room the player can't pay for", () => {
+    resetSave(); leaveMatch();
+    save.coins = roomFee(1) - 5;
+    expect(payRoom(room1)).toBe(false);
+    expect(coins()).toBe(roomFee(1) - 5);
   });
 });
