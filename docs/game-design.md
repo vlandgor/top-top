@@ -156,8 +156,8 @@ filled button is Play.
 - **Tab rail** on the left: Play, Boots, Friends, Awards (shown, marked *soon*), and Settings
   at the bottom. The selected tab glows, with a short rail at the screen edge like the boot
   buttons in a level.
-- **Top line**, like the HUD: the tab's name, your boots and how many solo levels you've cleared
-  (tap them for Boots), and *How to play*.
+- **Top line**, like the HUD: the tab's name, your coins in gold, your boots and how many solo
+  levels you've cleared (tap them for Boots), and *How to play*.
 - **Tabs** switch in place: the rail and the top line stay, only the content beside them
   changes. Play, Boots, Friends and Settings are built.
 - **Play tab:** *Play together* on top, with the lobby's floor and team, opening the co-op lobby.
