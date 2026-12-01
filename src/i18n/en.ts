@@ -122,6 +122,7 @@ const ui = {
   "coop.plusBots.other": "Plus {n} bots: {list}.",
   "menu.yourBoots": "Your boots",
   "menu.howTo": "How to play",
+  "menu.coins": "Coins",
   "menu.multi": "Multiplayer · co-op",
   "menu.together": "Play together",
   "menu.solo": "Solo",

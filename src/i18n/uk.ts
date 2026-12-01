@@ -117,6 +117,7 @@ const uk: Pack = {
     "coop.plusBots.other": "І {n} бота: {list}.",
     "menu.yourBoots": "Ваші черевики",
     "menu.howTo": "Як грати",
+    "menu.coins": "Монети",
     "menu.multi": "Мультиплеєр · кооп",
     "menu.together": "Грати разом",
     "menu.solo": "Соло",

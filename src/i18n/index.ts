@@ -94,6 +94,12 @@ export function listOf(xs: string[]): string {
   catch { return xs.join(", "); }
 }
 
+/** a whole number the way the language writes it: 1,234 / 1 234 / 1.234 */
+export function num(n: number): string {
+  try { return new Intl.NumberFormat(cur, { maximumFractionDigits: 0 }).format(n); }
+  catch { return String(Math.round(n)); }
+}
+
 /** "2 hours ago", "yesterday", in the language in use */
 export function ago(iso: string, now = Date.now()): string {
   const s = (new Date(iso).getTime() - now) / 1000;

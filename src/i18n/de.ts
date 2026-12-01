@@ -113,6 +113,7 @@ const de: Pack = {
     "coop.plusBots.other": "Dazu {n} Bots: {list}.",
     "menu.yourBoots": "Deine Stiefel",
     "menu.howTo": "Spielanleitung",
+    "menu.coins": "Münzen",
     "menu.multi": "Mehrspieler · Koop",
     "menu.together": "Zusammen spielen",
     "menu.solo": "Solo",

@@ -40,6 +40,7 @@ On a phone: the button on each side of the board, or tap the left / right half o
 | `src/game/session.ts` | The live game around the rules: real time, input buffering, instant retry, attempts. |
 | `src/game/room.ts` | **Co-op rules**: 2-4 pairs on one board, shared lights and lives, respawns, the clock. |
 | `src/game/bot.ts` | Bot teammates: a short look-ahead over the rules, with Easy / Normal / Hard knobs. |
+| `src/game/economy.ts` | **The economy**: what levels and rooms cost and pay, as pure functions; every price is tuned here. |
 | `src/game/match.ts` | A live co-op room: countdown, the local player's and the bots' presses, results. |
 | `src/levels/` | The levels (ASCII maps plus hazard lists) and their parser; co-op rooms in `rooms.ts`. |
 | `src/render/` | Canvas, palette, the boot drawing and its skins, and drawing a frame. |
@@ -48,7 +49,7 @@ On a phone: the button on each side of the board, or tap the left / right half o
 | `src/audio/` | Synthesised sound: effects (`audio.ts`), the music's tracks and melodies as data (`score.ts`), and the player that keeps them on the game's beat (`music.ts`). |
 | `src/platform/` | Capacitor glue: the Android back button, app pause/resume, the dev channel. |
 | `src/i18n/` | Translations: one file per language, English the source; `t()` and `tn()` (plurals). |
-| `src/storage/` | The save (cleared levels, attempts, settings) in localStorage. |
+| `src/storage/` | The save (cleared levels, attempts, coins, settings) in localStorage, and the wallet (`wallet.ts`): every coin spent or earned goes through it. |
 | `tools/` | The dev-app shell, the level solver CLI, and the icon art. |
 
 ## Making levels

@@ -320,6 +320,91 @@ every phone ends on that moment, so tick 0, and every sentry, is the same everyw
 - **Not handled yet:** a phone that loses its connection mid-room misses the presses sent
   meanwhile and can drift from the others until the next room.
 
+## Economy and access
+
+Top Top is free to play and built around difficulty: every level should be harder than the one
+before. The numbers are first guesses, all in `src/game/economy.ts` (pure functions, tested in
+`tests/economy.test.ts`) so they can be tuned in one place. "Coins" is a placeholder name for
+the currency.
+
+**Built so far:** the wallet and the prices. Fees, rewards, Endless and mode locks are next
+(see the build order below).
+
+### Access
+
+- **Free:** Destination, Collect All, Sequence. **Paid** (a one-time unlock each): Survival and
+  Waves. Unlocking a mode opens its solo levels and its co-op rooms.
+- Levels still open in order (clearing one opens the next); entering one also costs its fee.
+- **Planned level count:** 30 solo levels per mode (up from 20) and 10 co-op rooms per mode.
+
+### Coins
+
+- A new player starts with **100 coins**. The balance shows in gold in the main menu's top line
+  and in the levels screen's header.
+- The wallet (`src/storage/wallet.ts`) keeps the balance in the save on the phone for now;
+  Reset progress puts it back to 100. Every change goes through `spend()` and `earn()`, so it
+  can move to Supabase (the server checks every fee and reward) before real-money purchases.
+
+### Solo levels
+
+- **The fee is paid once, on entering a level.** Retries are free until you leave it (back to
+  Levels or the menu), so dying often is part of the game, not a tax.
+- **Win:** the first clear pays 3× the fee; a replay of a cleared level pays 1.5× the fee.
+- Level 1 of each mode is free and its first clear pays 60. After that the fee grows about 10%
+  a level: 50 × 1.1^(n−1), rounded to 5.
+
+| Level | Fee | First clear | Replay |
+|---|---|---|---|
+| 1 | free | 60 | 0 |
+| 2 | 55 | 165 | 85 |
+| 5 | 75 | 225 | 115 |
+| 10 | 120 | 360 | 180 |
+| 15 | 190 | 570 | 285 |
+| 20 | 305 | 915 | 460 |
+| 25 | 490 | 1470 | 735 |
+| 30 | 795 | 2385 | 1195 |
+
+A first clear always pays for the next level (the tests check this), so a player who keeps
+winning never runs dry; one who keeps quitting levels does.
+
+### Co-op rooms
+
+- **Every person pays the room's fee** from their own wallet when the room starts; bots pay
+  nothing. Play again is free; going back to Levels and choosing a room pays again.
+- **Win:** each person gets 3× the fee for their first clear of that room, 1.5× after.
+- Fee: 100 × 1.25^(n−1), rounded to 5 (room 1: 100, room 5: 245, room 10: 745).
+- In the lobby, a player who can't afford the chosen room is marked; the host can't start it
+  until everyone can.
+- A room in a paid mode is playable when the host owns that mode; guests don't need to.
+
+### Endless
+
+The coin source for a player who has run out, and a relaxed way to play.
+
+- Its own entry on the Play tab. **Always free and always open.**
+- The same board, tiles and hazards, but easier, getting slowly busier the longer you last. A
+  hit ends the run and the coins earned are kept.
+- **1 coin per step** that lands a boot on a tile it hasn't stood on in its last 8 steps, so
+  turning in place doesn't farm coins.
+- **Multiplier tiles:** now and then a random tile lights up as ×10 for 8 beats; a step onto it
+  pays 10 coins instead of 1.
+- The best run (in coins) is kept.
+- Target: a decent player earns about 100 coins a minute, so endless pays for an early level in
+  under a minute and a late one in several minutes, while clearing levels stays the faster way.
+
+### Build order
+
+1. ~~**Wallet:** the balance in the save, shown in the top line; `economy.ts` with the fee and
+   reward functions and their tests.~~ Done.
+2. **Solo fees and rewards:** the fee on the level screen, paid on entering, the reward on a
+   win; *Not enough coins* offers Endless.
+3. **Endless mode.**
+4. **Mode locks:** Survival and Waves locked, with an Unlock placeholder (free in the dev build)
+   until in-app purchases.
+5. **Co-op fees and rewards** (the host checks everyone can pay).
+6. **30 solo levels and 10 rooms per mode** in the level generator.
+7. Later: the wallet on Supabase, in-app purchases, the currency's real name.
+
 ## Still open
 
 - Obstacles from Chick Mates (trees, boxes, gates) are not in yet; the board edge is the only
@@ -334,3 +419,5 @@ every phone ends on that moment, so tick 0, and every sentry, is the same everyw
   validate player-made levels before they're shared.
 - Practice mode or checkpoints; how progression and saves should work.
 - Whether swings should snap to the beat for a stronger rhythm feel.
+- Economy: the endless coin rate and the fee curve need playtesting; whether a replay should
+  pay at all; real-money coin packs or only mode unlocks.

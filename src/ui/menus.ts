@@ -14,7 +14,8 @@ import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
-import { levelHint, levelName, t, tn } from "../i18n";
+import { levelHint, levelName, num, t, tn } from "../i18n";
+import { coins } from "../storage/wallet";
 import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamSize } from "./room";
 
 // ---------------------------------------------------------------------------
@@ -118,6 +119,9 @@ function renderMenu(){
 /** every frame on the main menu: your boots in the top line, and the open tab's drawings */
 function drawMenu(){
   if (!screenOn("sMenu")) return;
+  // every frame, so Reset progress, a win or a fee shows at once; only touched when it changes
+  const bal = num(coins()), mc = $("meCoins");
+  if (mc.textContent !== bal) mc.textContent = bal;
   const me = fitCanvas("meCv");
   if (me) drawSkinThumb(me.c, me.w, me.h, mySkin(), false);
   if (tab === "boots") { drawBoots(); return; }
@@ -247,6 +251,7 @@ export function goLevels(m: Mode = curMode(), c: boolean = coop){
   const info = MODES.find(x => x.id === m)!, st = modeStats(m), lvls = levelsFor(m);
   $("lvTitle").textContent = info.name;
   $("lvBlurb").textContent = coop ? info.coop.blurb : info.blurb;
+  $("lvCoins").textContent = num(coins());
   $("lvCleared").textContent = t("ofTotal", { a: st.cleared, b: st.total });
   $("lvBar").style.width = `${st.total ? (100 * st.cleared) / st.total : 0}%`;
   // the first open level not cleared yet: where the player is up to

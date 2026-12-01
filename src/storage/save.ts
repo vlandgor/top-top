@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// SAVE — cleared levels, attempts and settings, kept in localStorage. How progression and
+// SAVE — cleared levels, attempts, coins and settings, kept in localStorage. How progression and
 // saves should finally work is still open; this is the simplest thing that works offline.
 // ---------------------------------------------------------------------------
 export interface Save {
@@ -22,6 +22,8 @@ export interface Save {
   sfx?: number;
   /** 0 = music off */
   music?: number;
+  /** the coin balance (storage/wallet.ts); left out, a new player's START_COINS */
+  coins?: number;
 }
 
 const SAVE_KEY = "topTop.v1";
