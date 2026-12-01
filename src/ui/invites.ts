@@ -3,6 +3,7 @@ import { t, type Key } from "../i18n";
 import { accept, decline, onParty, onPartyEnd, P, type PartyEnd } from "../net/party";
 import { $, goMenu, screenOn } from "./menus";
 import { goLobby } from "./room";
+import { leaveMatch, M } from "../game/match";
 
 // ---------------------------------------------------------------------------
 // INVITE BAR — a line at the bottom of every menu: "Mira invites you to play · Join · Not
@@ -43,7 +44,9 @@ export function initInvites(){
   });
   onPartyEnd(why => {
     notice = t(END[why]);
-    if (screenOn("sRoom")) goMenu();
+    // mid-room too: without the host there is no room
+    if (M.active && M.net) { leaveMatch(); goMenu(); }
+    else if (screenOn("sRoom") || screenOn("sRoomOver")) goMenu();
     render();
   });
   onParty(render);

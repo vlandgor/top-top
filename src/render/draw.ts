@@ -320,7 +320,7 @@ function drawRoom(){
   const order = r.pairs.map((_, i) => i).filter(i => i !== M.you);
   if (M.you >= 0) order.push(M.you);
   for (const i of order) {
-    const p = r.pairs[i], color = PLAYER_COLORS[i], skin = skinOfPlayer(i);
+    const p = r.pairs[i], color = PLAYER_COLORS[i], skin = skinOfPlayer(i === M.you ? 0 : i === 0 ? Math.max(0, M.you) : i);
     const head = roomHeads[i] = roomHeads[i] || [-Math.PI / 2, -Math.PI / 2];
     if (p.alive) {
       if (i === M.you && r.status === "play" && M.phase !== "count") drawNext(lv, p.boots, color);
@@ -355,7 +355,7 @@ function drawRoom(){
   const inPhase = M.now - M.phaseAt;
   if (M.phase === "count") {
     const left = COUNTDOWN_S - inPhase;
-    bigText(String(Math.max(1, Math.ceil(left))), 1 - (left - Math.floor(left)), PLAYER_COLORS[0]);
+    bigText(String(Math.max(1, Math.ceil(left))), 1 - (left - Math.floor(left)), PLAYER_COLORS[Math.max(0, M.you)]);
   } else if (M.phase === "play" && inPhase < 0.6 && r.tick < 6) bigText(t("board.go"), inPhase / 0.6, ACCENT[lv.def.mode]);
   if (M.phase === "over") bigText(t(r.status === "won" ? "board.cleared" : r.why === "time" ? "board.time" : "board.out"), Math.max(0, inPhase - 0.5) * 2, r.status === "won" ? ACCENT[lv.def.mode] : C.hazard);
 }

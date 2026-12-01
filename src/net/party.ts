@@ -30,6 +30,9 @@ export type PartyEnd = "hostLeft" | "removed" | "full" | "gone";
 /** how long an invite stays open, on both phones */
 export const INVITE_MS = 60_000;
 
+/** how many pings to measure the clock with, and how often again while in a party */
+const PINGS = 6, RESYNC_MS = 15_000;
+
 export const P = {
   role: "none" as "none" | "host" | "guest",
   /** the party's id: the host's player id plus a random part */
@@ -41,7 +44,12 @@ export const P = {
   here: new Map<string, string>(),
   /** invites waiting for an answer (to you) */
   invites: [] as Invite[],
+  /** add to Date.now() for the host's clock (0 on the host); measured with pings */
+  offset: 0,
 };
+
+/** the party's shared clock: the host's milliseconds */
+export const netNow = () => Date.now() + P.offset;
 
 const listeners = new Set<() => void>();
 /** called whenever the party, the lobby or the invites change */
@@ -55,7 +63,20 @@ export function onHosting(h: typeof hostHooks){ hostHooks = h; }
 let ended: (why: PartyEnd) => void = () => {};
 export function onPartyEnd(fn: typeof ended){ ended = fn; }
 
+// ---- messages on the party channel: the game in a room (start, presses, the result) --------
+type Msg = { ev: string; from: string; [k: string]: unknown };
+const msgs = new Map<string, Set<(m: Msg) => void>>();
+export function onPartyMsg(ev: string, fn: (m: Msg) => void){
+  if (!msgs.has(ev)) msgs.set(ev, new Set());
+  msgs.get(ev)!.add(fn);
+}
+/** send to everyone else in the party */
+export function partySend(ev: string, data: Record<string, unknown> = {}){
+  channel?.send({ type: "broadcast", event: "m", payload: { ...data, ev, from: A.profile?.id ?? "" } });
+}
+
 let channel: RealtimeChannel | null = null;
+let best = Infinity, pingTimer = 0;
 let goneTimer = 0;
 /** a guest has had a seat in this party (until then a lobby without them is not a removal) */
 let seated = false;
@@ -88,11 +109,36 @@ function open(id: string){
       P.seats = seats;
       changed();
     })
-    .subscribe(status => { if (status === "SUBSCRIBED") channel?.track({ name: me.name }); });
+    .on("broadcast", { event: "m" }, ({ payload }) => {
+      const m = payload as Msg;
+      for (const fn of msgs.get(m?.ev) ?? []) fn(m);
+    })
+    .subscribe(status => {
+      if (status !== "SUBSCRIBED") return;
+      channel?.track({ name: me.name });
+      if (P.role === "guest") syncClock();
+    });
 }
 
+/** a guest measures the host's clock: a few pings, keeping the one with the quickest answer */
+function syncClock(){
+  best = Infinity;
+  let n = 0;
+  const ping = () => { if (P.role !== "guest" || n++ >= PINGS) return; partySend("ping", { to: P.hostId, t0: Date.now() }); window.setTimeout(ping, 150); };
+  ping();
+  clearInterval(pingTimer);
+  pingTimer = window.setInterval(() => { n = 0; ping(); }, RESYNC_MS);
+}
+onPartyMsg("ping", m => { if (P.role === "host" && m.to === A.profile?.id) partySend("pong", { to: m.from, t0: m.t0, th: Date.now() }); });
+onPartyMsg("pong", m => {
+  if (P.role !== "guest" || m.to !== A.profile?.id) return;
+  const now = Date.now(), rtt = now - Number(m.t0);
+  // the quickest round trip gives the truest offset; a bit of slack lets it follow drift
+  if (rtt <= best + 20) { best = Math.min(best, rtt); P.offset = Number(m.th) + rtt / 2 - now; }
+});
+
 function close(){
-  clearTimeout(goneTimer);
+  clearTimeout(goneTimer); clearInterval(pingTimer); P.offset = 0;
   channel?.unsubscribe();
   channel = null;
   P.role = "none"; P.id = ""; P.hostId = ""; P.seats = []; P.here = new Map(); seated = false;

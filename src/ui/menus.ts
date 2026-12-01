@@ -9,13 +9,13 @@ import { save, writeSave } from "../storage/save";
 import { drawLobbyFloor, drawPreview, drawSkinThumb } from "../render/draw";
 import { mySkin } from "../render/skins";
 import { ACCENT } from "../render/theme";
-import { leaveMatch, M, PLAYER_COLORS, pauseMatch, restartMatch, resumeMatch } from "../game/match";
+import { leaveMatch, M, PLAYER_COLORS, pauseMatch, resumeMatch } from "../game/match";
 import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { levelHint, levelName, t, tn } from "../i18n";
-import { drawLobby, enterRoom, goLobby, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamSize } from "./room";
+import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamSize } from "./room";
 
 // ---------------------------------------------------------------------------
 // MENUS — one overlay, one screen at a time, plus the in-game HUD.
@@ -338,17 +338,24 @@ function playAny(def: LevelDef){ if (coop) startRoom(def); else play(def); }
 
 // ---- playing --------------------------------------------------------------------------------
 export function unpause(){
-  if (M.active) { resumeMatch(); show(null); return; }
+  if (M.active) { resumeMatch(); show(null); return; }      // online the room kept going anyway
   resume(); if (S.screen === "play") show(null);
 }
 export function showPause(){
   const d = M.active ? M.def : S.def;
   $("pauseName").textContent = d ? levelName(d) : "";
+  // online the room doesn't stop; a guest can't restart it, and leaves the team instead of picking levels
+  const guest = isGuestInRoom();
+  $("bRestart").hidden = guest;
+  $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : "levels");
+  $("pauseTitle").textContent = t(M.active && M.net ? "pause.online" : "pause.title");
   show("sPause");
 }
+/** the room's pause menu is showing (online the room itself goes on behind it) */
+export const roomPaused = () => M.active && (M.phase === "paused" || (!!M.net && screenOn("sPause")));
 /** pause whichever game is running: the solo level or the co-op room */
 export function pauseAny(){
-  if (M.active) { pauseMatch(); if (M.phase === "paused") showPause(); return; }
+  if (M.active) { pauseMatch(); if (M.phase === "paused" || M.net) showPause(); return; }
   pause(); if (S.screen === "paused") showPause();
 }
 
@@ -435,7 +442,7 @@ export function initMenus(){
   on("pauseBtn", pauseAny);
   on("bResume", unpause);
   on("bRestart", () => {
-    if (M.active) { restartMatch(); enterRoom(); return; }
+    if (M.active) { againRoom(); return; }
     S.attempt++; restart(); show(null);
   });
   on("bPauseLevels", () => { if (M.active) roomLevels(); else goLevels(S.def?.mode, false); });

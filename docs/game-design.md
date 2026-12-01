@@ -286,20 +286,36 @@ between the phones (`src/net/party.ts`). Whoever invites is the host.
   lobby (*Vlad · Host*, *You · Online*) read-only, with *Waiting for the host…*.
 - **Leaving:** a guest leaving frees their seat. The host leaving (after *Leave? Your friends go
   back to playing on their own.*) ends the party; guests are told *The host left the team*.
-- **Not yet:** playing a room together. While friends from other phones are in the team, the
-  host's button says *Playing online comes next*.
+- **Playing a room together:** the host's *Choose a game* opens the co-op modes and levels as
+  usual; *Play* starts the room on every phone at once.
 
-### Next: a room together
+### Playing a room together
 
-Pairs never collide, so no phone waits for another:
-- **A shared clock.** The host sends the start time; each phone measures its offset from a few
-  pings, then the same 3-2-1 lands everyone on tick 0 together, so the sentries match.
-- **Your pair is instant.** Your phone runs your pair as it does now and sends each press with
-  its tick. **Other players are replays:** their presses play on your copy of their pair, about
-  100–150 ms behind, which is only cosmetic.
-- **The host decides what is shared:** who got a light, lives lost, the result. Bots run on the
-  host and their presses are sent like a player's.
-- **Drop-outs:** a player gone for ~3 s is taken over by a bot on the host.
+Every phone runs the **whole room** itself, from the same seed, on a **shared clock**: a guest
+measures the host's clock with a few pings (the quickest round trip wins) and again every 15 s.
+The host sends the room, the seats, the seed and a start moment 3.5 s ahead; the countdown on
+every phone ends on that moment, so tick 0, and every sentry, is the same everywhere.
+
+- **Only presses travel**, each with its tick. Your own pair answers your finger at once; the
+  host also sends the bots' presses (only the host runs bots).
+- **Rollback:** a press that arrives for a tick already played rolls the room back to that tick
+  (snapshots of the last 64 ticks, 8 s) and plays it again with the press in it. Presses within
+  one tick go in pair order, so every phone ends with the same room whatever the order and delay
+  they came in (`tests/online.test.ts` checks this with presses up to 12 ticks late). Other
+  players show up about one network trip behind; a correction shows as a swing.
+- **The host's word is final:** when the host's room ends it sends the result, and guests show
+  that (a guest waits up to 1.5 s for it).
+- **Nobody pauses the room:** the pause button opens *Menu · the room goes on* over the board.
+  The host can Restart (a new start for everyone) or go to Levels (everyone back to the lobby);
+  a guest can only resume or *Leave the team*.
+- **Results:** the host gets Play again / Levels / Lobby; guests see *The host picks what's next*
+  and Lobby, and are pulled into the next start wherever they are in the party.
+- **Drop-outs:** a guest who leaves mid-room is taken over by a bot on the host. If the host
+  leaves, the room ends for everyone (*The host left the team*).
+- **Colours** follow the seats, so every phone shows the same player in the same colour (only
+  the host is teal). Your own skin is drawn on your pair.
+- **Not handled yet:** a phone that loses its connection mid-room misses the presses sent
+  meanwhile and can drift from the others until the next room.
 
 ## Still open
 

@@ -1,7 +1,8 @@
 import type { LevelDef } from "../core/types";
 import { sfx } from "../audio/audio";
 import type { SkillId } from "../game/bot";
-import { bestKey, leaveMatch, M, PLAYER_COLORS, restartMatch, startMatch, type Slot } from "../game/match";
+import type { Boot } from "../core/types";
+import { bestKey, hostOver, leaveMatch, M, PLAYER_COLORS, remotePress, restartMatch, startMatch, startOnline, takeOver, type Final, type MatchNet, type Slot } from "../game/match";
 import { beatsLeft, teamLives } from "../game/room";
 import { TICK_MS } from "../game/session";
 import { parseLevel } from "../levels/parse";
@@ -11,7 +12,7 @@ import { ACCENT } from "../render/theme";
 import { save, writeSave } from "../storage/save";
 import { levelHint, levelName, listOf, t, tn } from "../i18n";
 import { A } from "../net/account";
-import { INVITE_MS, invite, leave, myId, onHosting, onParty, P, publishLobby, uninvite, type SeatWire } from "../net/party";
+import { INVITE_MS, invite, leave, myId, netNow, onHosting, onParty, onPartyMsg, P, partySend, publishLobby, uninvite, type SeatWire } from "../net/party";
 import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, toast } from "./menus";
 
 // ---------------------------------------------------------------------------
@@ -86,8 +87,8 @@ function slots(): Slot[] {
 }
 /** how many are in the team the lobby has set up */
 export const teamSize = () => view().filter(playing).length;
-/** people on other phones in your team (online play comes in the next step) */
-const remotes = () => P.role === "guest" || others.some(o => isPerson(o) || isInvited(o));
+/** friends from other phones are in your team: the rooms are played online */
+const together = () => P.role === "host" && others.some(isPerson);
 /** the colour each seat will play in: filled seats take the colours in order */
 function colorOf(i: number): string {
   const filled = view().slice(0, i + 1).filter(playing).length;
@@ -170,6 +171,8 @@ onHosting({
     seatsChanged();
   },
   left(id){
+    // gone mid-room: a bot plays their pair to the end
+    if (M.active && M.net) { const p = M.slots.findIndex(s => s.id === id); if (p >= 0) takeOver(p); }
     const i = others.findIndex(o => (isPerson(o) || isInvited(o)) && seatOf(o) === id);
     if (i >= 0) { others[i] = "open"; seatsChanged(); }
   },
@@ -239,8 +242,8 @@ function renderTeam(){
   $("lbCleared").textContent = `${ROOMS.filter(r => save.roomBest?.[bestKey(r.id, n)] !== undefined).length}/${ROOMS.length}`;
   $("lbBots").textContent = String(bots.length);
   const next = $<HTMLButtonElement>("bRoomNext");
-  next.disabled = n < 2 || remotes();
-  next.textContent = P.role === "guest" ? t("coop.waitHost") : remotes() ? t("coop.onlineNext") : n < 2 ? t("coop.addBotToPlay") : t("coop.chooseGame");
+  next.disabled = n < 2 || P.role === "guest";
+  next.textContent = P.role === "guest" ? t("coop.waitHost") : n < 2 ? t("coop.addBotToPlay") : t("coop.chooseGame");
 }
 
 /** leaving the lobby: a guest leaves the team; a host with friends ends it for them, if sure */
@@ -275,12 +278,62 @@ export function drawLobby(){
   drawLobbyFloor(c, w, h, [0, 1, 2, 3].map(i => i < n ? PLAYER_COLORS[i] : null), performance.now() / 1000);
 }
 
-/** play a room with the team from the lobby */
+/** play a room with the team from the lobby: on this phone, or online with friends */
 export function startRoom(def: LevelDef){
-  if (teamSize() < 2 || remotes()) return;
+  if (teamSize() < 2 || P.role === "guest") return;
+  if (together()) { startTogether(def); return; }
   startMatch(def, slots());
   enterRoom();
 }
+
+// ---- playing online: the host starts, every phone plays the same room (game/match.ts) -------
+const net: MatchNet = {
+  now: netNow,
+  press: (tick, pair, boot) => partySend("press", { t: tick, p: pair, b: boot }),
+  over: r => partySend("over", { f: {
+    tick: r.tick, status: r.status === "won" ? "won" : "lost", why: r.why, lives: r.lives, got: r.got,
+    pairs: r.pairs.map(p => ({ got: p.got, deaths: p.deaths })),
+  } satisfies Final }),
+};
+/** a little more than the countdown, so the start reaches everyone in time */
+const START_LEAD_MS = 3500;
+
+/** the team as every phone plays it: the seats that play, in order. You are "you" on your phone */
+function onlineSlots(seats: SeatWire[], host: boolean): Slot[] {
+  const me = myId();
+  return seats.flatMap((s): Slot[] =>
+    s.k === "player" ? [s.id === me ? { kind: "you", skill: "normal", id: s.id } : { kind: "remote", skill: "normal", name: s.name, id: s.id }]
+    : s.k === "bot" ? [{ kind: host ? "bot" : "remote", skill: s.skill, name: s.name }]
+    : []);
+}
+
+/** the host starts a room for everyone */
+function startTogether(def: LevelDef){
+  const seats = wire(), seed = (Math.random() * 2 ** 31) | 0, startAt = netNow() + START_LEAD_MS;
+  partySend("start", { room: def.id, seed, startAt, seats });
+  startOnline(def, onlineSlots(seats, true), seed, startAt, true, net);
+  enterRoom();
+}
+/** the host leaves the room (for the levels or the lobby): everyone goes back to the lobby */
+function stopTogether(){ if (M.net && M.host) partySend("stop"); }
+
+onPartyMsg("start", m => {
+  if (P.role !== "guest" || m.from !== P.hostId) return;
+  const def = ROOMS.find(r => r.id === m.room); if (!def) return;
+  startOnline(def, onlineSlots(m.seats as SeatWire[], false), Number(m.seed), Number(m.startAt), false, net);
+  enterRoom();
+});
+onPartyMsg("press", m => remotePress(Number(m.t), Number(m.p), Number(m.b) as Boot));
+onPartyMsg("over", m => { if (m.from === P.hostId) hostOver(m.f as Final); });
+onPartyMsg("stop", m => {
+  if (P.role !== "guest" || m.from !== P.hostId) return;
+  if (M.active || screenOn("sRoomOver") || screenOn("sPause")) goLobby();
+});
+
+/** a guest leaves the team from a room: back to the main menu, on their own */
+export function leaveTogether(){ leaveMatch(); leave(); goMenu(); }
+/** online and not the host: the host restarts, picks levels and ends the room */
+export const isGuestInRoom = () => !!M.net && !M.host;
 
 // ---- in the room ----------------------------------------------------------------------------
 /** show the board for a (re)started match */
@@ -317,7 +370,11 @@ export function syncRoomHud(){
 
 // ---- results --------------------------------------------------------------------------------
 function onOver(){
-  const r = M.room!, d = M.def!, won = r.status === "won", survival = d.mode === "survival";
+  const f = M.final, r0 = M.room!;
+  // a guest shows the host's result; anyone else their own room
+  const r = f ? { ...r0, tick: f.tick, status: f.status, why: f.why, lives: f.lives, got: f.got,
+    pairs: r0.pairs.map((p, i) => ({ ...p, got: f.pairs[i]?.got ?? p.got, deaths: f.pairs[i]?.deaths ?? p.deaths })) } : r0;
+  const d = M.def!, won = r.status === "won", survival = d.mode === "survival";
   $("hTeam").classList.remove("on");
   $("roTag").textContent = t("coop.overTag", { name: levelName(d), n: M.slots.length });
   $("roTitle").textContent = t(won ? (survival ? "coop.survived" : "coop.cleared") : r.why === "time" ? "coop.timesUp" : "coop.outOfLives");
@@ -334,19 +391,33 @@ function onOver(){
     const line = survival ? falls : `${tn("coop.lights", p.got)} · ${falls}`;
     return `<div style="--c:${PLAYER_COLORS[i]}"><b>${name}</b><span>${line}</span></div>`;
   }).join("");
+  // online, only the host picks what's next; a guest goes back to the lobby or waits there
+  const guest = isGuestInRoom();
+  $("bRoomAgain").hidden = guest; $("bRoomLevels").hidden = guest;
+  $("roWait").hidden = !guest;
   show("sRoomOver");
 }
 
-export function againRoom(){ M.active = true; restartMatch(); enterRoom(); }
+/** play the room again: online the host starts it again for everyone */
+export function againRoom(){
+  if (M.net) { if (M.host && M.def) startTogether(M.def); return; }
+  M.active = true; restartMatch(); enterRoom();
+}
 /** from a room (results or pause) back to that mode's co-op levels */
-export function roomLevels(){ const m = M.def?.mode; leaveMatch(); goLevels(m, true); }
+export function roomLevels(){
+  if (isGuestInRoom()) { leaveTogether(); return; }
+  stopTogether();
+  const m = M.def?.mode; leaveMatch(); goLevels(m, true);
+}
+/** from the results to the lobby: online the host takes everyone with them */
+function roomLobby(){ if (M.net && M.host) stopTogether(); goLobby(); }
 
 export function initRoom(){
   M.onOver = onOver;
   const on = (id: string, fn: () => void) => $(id).addEventListener("click", () => { sfx("click"); fn(); });
-  on("bRoomNext", () => { if (teamSize() >= 2 && !remotes()) goModes(true); });
+  on("bRoomNext", () => { if (teamSize() >= 2 && P.role !== "guest") goModes(true); });
   on("bRoomBack", lobbyBack);
   on("bRoomAgain", againRoom);
   on("bRoomLevels", roomLevels);
-  on("bRoomLobby", goLobby);
+  on("bRoomLobby", roomLobby);
 }
