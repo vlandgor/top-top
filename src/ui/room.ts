@@ -431,7 +431,7 @@ function onOver(){
 /** play the room again: online the host starts it again for everyone */
 export function againRoom(){
   if (M.net) { if (M.host && M.def) startTogether(M.def); return; }
-  // free until a win used the fee up; then it pays again (or, short of coins, back to the rooms)
+  // every attempt pays the fee (short of coins: back to the rooms)
   if (!M.def || !payRoom(M.def)) { roomLevels(); return; }
   M.active = true; restartMatch(); enterRoom();
 }

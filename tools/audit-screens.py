@@ -32,8 +32,9 @@ STATES = {
  "play-hud": "U.play(L.levelsOf('sequence')[25])",
  "pause": "U.play(L.levelsOf('sequence')[25]); U.pauseAny()",
  "win": "U.play(L.levelsOf('collect')[24]); G.S.reward=123456; G.S.onWin()",
- "endless-hud": "U.playEndless()",
- "endless-over": "U.playEndless(); G.S.onEndlessOver()",
+ "endless-hud": "U.playEndless(true)",
+ "endless-over": "U.playEndless(true); G.S.onEndlessOver()",
+ "menu-play-done": "U.goMenu('play')",
  "room-hud": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<40;i++) MT.updateMatch(0.125)",
  "room-over": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<6000 && MT.M.active;i++) MT.updateMatch(0.125)",
 }

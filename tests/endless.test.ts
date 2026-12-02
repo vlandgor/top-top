@@ -1,12 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseLevel } from "../src/levels/parse";
 import { endlessLevel } from "../src/levels/endless";
 import { newRun, press, advance } from "../src/game/rules";
 import { lethalAt } from "../src/game/hazards";
 import { newRoom, advanceRoom } from "../src/game/room";
 import { Bot, botsAct, SKILLS } from "../src/game/bot";
-import { BONUS_X, E, endlessStep, endlessTick, MEMORY, startEndless, stepPays, STEP_COINS } from "../src/game/endless";
-import { input, isEndless, leaveLevel, S, startEndlessRun, TICK_MS, update } from "../src/game/session";
+import { BONUS_X, E, endlessStep, endlessTick, MEMORY, msToTomorrow, seedOf, startEndless, stepPays, STEP_COINS, today } from "../src/game/endless";
+import { endlessOpen, endlessToday, input, isEndless, leaveLevel, S, startEndlessRun, TICK_MS, update } from "../src/game/session";
 import { coins } from "../src/storage/wallet";
 import { resetSave, save } from "../src/storage/save";
 
@@ -85,5 +85,41 @@ describe("an endless run", () => {
     expect(over).toBe(1);
     expect(save.endlessBest).toBe(E.coins);
     S.onEndlessOver = null;
+  });
+});
+
+describe("the daily run", () => {
+  afterEach(() => { vi.useRealTimers(); leaveLevel(); });
+  const at = (iso: string) => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date(iso)); };
+
+  it("is the same board for everyone on the same day, and a new one the next day", () => {
+    expect(today(new Date(2026, 11, 2, 9))).toBe("2026-12-02");
+    expect(JSON.stringify(endlessLevel(seedOf("2026-12-02")))).toBe(JSON.stringify(endlessLevel(seedOf("2026-12-02"))));
+    expect(JSON.stringify(endlessLevel(seedOf("2026-12-02")))).not.toBe(JSON.stringify(endlessLevel(seedOf("2026-12-03"))));
+    expect(msToTomorrow(new Date(2026, 11, 2, 23, 30))).toBe(30 * 60 * 1000);
+  });
+
+  it("can be played once a day: starting it uses the day up, even if the player leaves", () => {
+    resetSave(); leaveLevel();
+    at("2026-12-02T10:00:00");
+    expect(endlessOpen()).toBe(true);
+    expect(startEndlessRun()).toBe(true);
+    for (let i = 0; i < 40; i++) { if (i % 4 === 0) input(((i / 4) % 2) as 0 | 1); update(TICK_MS / 1000); }
+    const earned = E.coins;
+    expect(earned).toBeGreaterThan(0);
+    leaveLevel();                                        // walked away mid-run
+    expect(endlessOpen()).toBe(false);
+    expect(startEndlessRun()).toBe(false);
+    expect(endlessToday()).toBe(earned);
+    expect(save.endlessBest).toBe(earned);
+    // the dev build may play the day's board again; it is the same board
+    const board = JSON.stringify(S.def);
+    expect(startEndlessRun(true)).toBe(true);
+    expect(JSON.stringify(S.def)).toBe(board);
+    leaveLevel();
+    // tomorrow it opens again
+    at("2026-12-03T00:00:01");
+    expect(endlessOpen()).toBe(true);
+    expect(endlessToday()).toBe(0);
   });
 });

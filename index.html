@@ -252,18 +252,19 @@
 
     <!-- the end of an Endless run: what it earned, and straight back in -->
     <section class="screen" id="sEndless">
-      <div class="eyebrow" data-i18n="endless">Endless</div>
+      <div class="eyebrow" data-i18n="endless.daily">Today's run</div>
       <h2 class="huge" data-i18n="endless.over">Run over</h2>
       <div class="prize big" id="enPrize"></div>
       <div class="sub" id="enBest"></div>
+      <div class="sub" id="enNext"></div>
       <div class="stats">
         <div><b id="enTime">0</b><span data-i18n="time">time</span></div>
         <div><b id="enSteps">0</b><span data-i18n="presses">presses</span></div>
         <div><b id="enBalance">0</b><span data-i18n="menu.coins">Coins</span></div>
       </div>
       <div class="stack">
-        <button class="btn big" id="bEnAgain" data-i18n="playAgain">Play again</button>
-        <button class="ghost" id="bEnMenu" data-i18n="endless.menu">Menu</button>
+        <button class="btn big" id="bEnMenu" data-i18n="endless.menu">Menu</button>
+        <button class="ghost" id="bEnAgain" data-i18n="endless.devAgain" hidden>Play again (dev build)</button>
       </div>
     </section>
 

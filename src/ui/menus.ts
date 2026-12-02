@@ -3,8 +3,8 @@ import { sfx } from "../audio/audio";
 import { MODES, levelById, levelsOf } from "../levels/levels";
 import { parseLevel } from "../levels/parse";
 import { roomsOf } from "../levels/rooms";
-import { enterLevel, feeNow, isDone, isEndless, isOpen, leaveLevel, nextLevel, pause, restart, resume, rewardNow, S, startEndlessRun, TICK_MS } from "../game/session";
-import { E } from "../game/endless";
+import { endlessOpen, endlessToday, enterLevel, isDone, isEndless, isOpen, leaveLevel, nextLevel, pause, restart, resume, rewardNow, S, startEndlessRun, TICK_MS } from "../game/session";
+import { E, msToTomorrow } from "../game/endless";
 import { newRun, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
 import { drawLobbyFloor, drawPreview, drawSkinThumb } from "../render/draw";
@@ -22,6 +22,12 @@ import { fitHud, fitText, initFit } from "./fit";
 const COIN = `<i class="coin"></i>`;
 /** a price after a button's label; nothing when it's free */
 const feeTag = (fee: number) => fee > 0 ? `<span class="fee">${COIN}${num(fee)}</span>` : "";
+let enTimer = 0;
+/** time until the next daily Endless run: "5h 12m", or "12m" in the last hour */
+function untilTomorrow(): string {
+  const mins = Math.max(1, Math.ceil(msToTomorrow() / 60000)), h = Math.floor(mins / 60), m = mins % 60;
+  return h ? t("dur.hm", { h, m }) : t("dur.m", { m });
+}
 import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamShort, teamSize, withPeople } from "./room";
 
 // ---------------------------------------------------------------------------
@@ -121,13 +127,22 @@ function renderMenu(){
     b.onclick = () => { sfx("click"); soloMode = m.id; save.lastMode = m.id; writeSave(); goLevels(m.id, false); };
     box.appendChild(b);
   }
-  // Endless, the sixth column: free, and where coins come from when they run out
-  const en = document.createElement("button");
+  // Endless, the sixth column: one free run a day; once played, when the next one opens
+  const en = document.createElement("button"), open = endlessOpen();
   en.className = "smode endless";
+  en.classList.toggle("done", !open);
   en.style.setProperty("--c", GOLD);
   en.innerHTML = `<i></i><b>${t("endless")}</b><u></u>`
-    + `<small>${save.endlessBest ? t("endless.best", { n: num(save.endlessBest) }) : t("endless.free")}</small>`;
-  en.onclick = () => { sfx("click"); playEndless(); };
+    + `<small>${open ? t("endless.free") : t("endless.backIn", { t: untilTomorrow() })}</small>`;
+  en.onclick = () => {
+    sfx("click");
+    if (endlessOpen()) { playEndless(); return; }
+    // played today: the line under it shows what today's run earned for a moment
+    const line = en.querySelector("small")!;
+    line.textContent = t("endless.todayWas", { n: num(endlessToday()) });
+    clearTimeout(enTimer);
+    enTimer = window.setTimeout(() => { line.textContent = t("endless.backIn", { t: untilTomorrow() }); }, 2500);
+  };
   box.appendChild(en);
   $("soloCleared").textContent = t("ofTotal", { a: cleared, b: all });
   $("meCleared").textContent = `${cleared}/${all}`;
@@ -342,9 +357,10 @@ function selectLevel(def: LevelDef){
     $("liTime").textContent = best === undefined ? "–" : def.mode === "survival" ? "✓" : fmtTime(best);
     $("liTimeL").textContent = def.mode === "survival" ? t("lv.survived") : t("lv.teamBest");
     $("liAttempts").textContent = String(teamSize()); $("liAttemptsL").textContent = t("players");
-    // every person pays the fee; short of coins, nobody starts (alone with bots: off to Endless)
+    // every person pays the fee for every try; short of coins, nobody starts (alone with
+    // bots, short, and today's Endless run not played yet: off to earn coins there)
     const fee = roomFeeNow(def), short = teamShort(fee), mine = fee - coins(), prize = roomRewardNow(def);
-    const toEndless = short.length === 1 && mine > 0 && !withPeople();
+    const toEndless = short.length === 1 && mine > 0 && !withPeople() && endlessOpen();
     btn.disabled = short.length > 0 && !toEndless;
     btn.innerHTML = toEndless ? t("lv.shortEndless", { n: num(mine) })
       : short.length ? t("coop.short", { list: listOf(short) })
@@ -356,15 +372,11 @@ function selectLevel(def: LevelDef){
     $("liPresses").textContent = best?.presses != null ? String(best.presses) : "–"; $("liPressesL").textContent = t("presses");
     $("liTime").textContent = best ? fmtTime(best.ticks) : "–"; $("liTimeL").textContent = t("bestTime");
     $("liAttempts").textContent = String(save.attempts?.[def.id] || 0); $("liAttemptsL").textContent = t("attempts");
-    // the fee to enter and what a win pays; short of coins, Play says how many are missing
-    const fee = feeNow(def), short = fee - coins(), prize = rewardNow(def);
+    // solo levels are free; the first clear pays, once
+    const prize = rewardNow(def);
     btn.disabled = !isOpenNow;
-    btn.innerHTML = !isOpenNow ? t("lv.clearFirst", { n: i })
-      : short > 0 ? t("lv.shortEndless", { n: num(short) })
-      : (best ? t("playAgain") : t("play")) + feeTag(fee);
-    $("liPrize").innerHTML = !isOpenNow ? ""
-      : (prize > 0 ? COIN + t(cleared ? "lv.prizeAgain" : "lv.prizeFirst", { n: num(prize) }) : t("lv.prizeNone"))
-        + (fee > 0 ? `<small>${t("lv.feeNote")}</small>` : "");
+    btn.textContent = !isOpenNow ? t("lv.clearFirst", { n: i }) : best ? t("playAgain") : t("play");
+    $("liPrize").innerHTML = !isOpenNow ? "" : prize > 0 ? COIN + t("lv.prizeFirst", { n: num(prize) }) : t("lv.prizeNone");
   }
   if (!ownsMode(def.mode)) {
     // a paid mode not unlocked yet: what it is, and Unlock (free in the dev build for now)
@@ -378,9 +390,8 @@ function selectLevel(def: LevelDef){
   btn.onclick = () => {
     sfx("click");
     if (!isOpenNow) return;
-    // short of coins, Play goes to Endless to earn them
-    const fee = coop ? roomFeeNow(def) : feeNow(def);
-    if (fee > coins() && !(coop && withPeople())) playEndless(); else playAny(def);
+    // a team alone with bots and short of coins goes to today's Endless run to earn them
+    if (coop && roomFeeNow(def) > coins() && !withPeople() && endlessOpen()) playEndless(); else playAny(def);
   };
 }
 
@@ -397,7 +408,8 @@ export function showPause(){
   $("pauseName").textContent = d ? levelName(d) : "";
   // online the room doesn't stop; a guest can't restart it, and leaves the team instead of picking levels
   const guest = isGuestInRoom();
-  $("bRestart").hidden = guest;
+  // today's Endless run can't be restarted: a hit or leaving ends it
+  $("bRestart").hidden = guest || (!M.active && isEndless());
   $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : !M.active && isEndless() ? "endless.menu" : "levels");
   if (!M.active && isEndless()) $("pauseName").textContent = t("endless");
   $("pauseTitle").textContent = t(M.active && M.net ? "pause.online" : "pause.title");
@@ -411,7 +423,7 @@ export function pauseAny(){
   pause(); if (S.screen === "paused") showPause();
 }
 
-/** enter a solo level, paying its fee; short of coins it shows the level on its levels screen */
+/** play a solo level (free); a locked mode shows its levels screen with Unlock instead */
 export function play(def: LevelDef){
   if (!enterLevel(def)) { goLevels(def.mode, false); selectLevel(def); return; }
   setAccent(ACCENT[def.mode]);
@@ -424,12 +436,12 @@ export function play(def: LevelDef){
   toast(first ? levelHint(def) : "");
 }
 
-/** a new Endless run: free, gold, and a hit ends it */
-export function playEndless(){
-  startEndlessRun();
+/** today's Endless run: free, gold, once a day, and a hit ends it. `again`: the dev build's replay */
+export function playEndless(again = false){
+  if (!startEndlessRun(again)) { toast(t("endless.doneToday", { n: num(endlessToday()), t: untilTomorrow() })); return; }
   setAccent(GOLD);
   $("hName").textContent = t("endless");
-  $("hMode").textContent = save.endlessBest ? t("endless.best", { n: num(save.endlessBest) }) : t("endless.free");
+  $("hMode").textContent = t("endless.daily");
   $("hGoalLabel").textContent = t("hud.goal.coins");
   $("hTeam").classList.remove("on");
   show(null);
@@ -446,6 +458,9 @@ function onEndlessOver(){
   $("enTime").textContent = fmtTime(S.run?.tick || 0);
   $("enSteps").textContent = String(E.steps);
   $("enBalance").textContent = num(coins());
+  // one run a day: when the next opens; the dev build can play the day's board again to test
+  $("enNext").textContent = t("endless.next", { t: untilTomorrow() });
+  $("bEnAgain").hidden = !canUnlock();
   toast("");
   show("sEndless");
 }
@@ -469,8 +484,8 @@ function onWin(){
   // the win used up the entry: the next level and another go both pay their fee
   const next = nextLevel(def);
   $("bNext").style.display = next ? "" : "none";
-  $("bNext").innerHTML = t("win.next") + (next ? feeTag(feeNow(next)) : "");
-  $("bRetry").innerHTML = t("win.retry") + feeTag(feeNow(def));
+  $("bNext").textContent = t("win.next");
+  $("bRetry").textContent = t("win.retry");
   show("sWin");
 }
 
@@ -537,11 +552,10 @@ export function initMenus(){
   on("bResume", unpause);
   on("bRestart", () => {
     if (M.active) { againRoom(); return; }
-    if (isEndless()) { playEndless(); return; }          // the run so far is banked; a new one starts
     S.attempt++; restart(); show(null);
   });
   on("bPauseLevels", () => { if (M.active) roomLevels(); else if (isEndless()) goMenu(); else goLevels(S.def?.mode, false); });
-  on("bEnAgain", playEndless);
+  on("bEnAgain", () => playEndless(true));
   on("bEnMenu", () => goMenu());
   on("bNext", () => { const n = S.def && nextLevel(S.def); if (n) play(n); });
   on("bRetry", () => { S.attempt++; play(S.def!); });

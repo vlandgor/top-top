@@ -159,6 +159,9 @@ canvas{display:block}
 /* Endless, the sixth column: gold, no progress bar */
 .smode.endless b{color:var(--gold)}
 .smode.endless u{visibility:hidden}
+/* today's run played: dimmed until tomorrow's opens */
+.smode.endless.done b{color:var(--dim)}
+.smode.endless.done i{opacity:.4}
 #sEndless .stack{flex-direction:row;flex-wrap:wrap;justify-content:center}
 #sEndless .stack>*{width:auto;min-width:170px}
 #sEndless .sub.best{color:var(--gold)}

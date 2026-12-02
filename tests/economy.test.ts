@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { levelFee, levelReward, roomFee, roomReward, START_COINS } from "../src/game/economy";
+import { levelReward, roomFee, roomReward, START_COINS } from "../src/game/economy";
 import { leaveMatch, M, payRoom, roomFeeNow, roomRewardNow, startMatch, updateMatch } from "../src/game/match";
 import { roomsOf } from "../src/levels/rooms";
 import { canAfford, coins, earn, ownsMode, spend, unlockMode } from "../src/storage/wallet";
@@ -7,27 +7,20 @@ import { resetSave, save } from "../src/storage/save";
 import type { LevelDef } from "../src/core/types";
 import { levelsOf } from "../src/levels/levels";
 import { decodeProof } from "../src/game/solver";
-import { enterLevel, feeNow, input, leaveLevel, restart, rewardNow, S, TICK_MS, update } from "../src/game/session";
+import { enterLevel, input, leaveLevel, restart, rewardNow, S, TICK_MS, update } from "../src/game/session";
 
 describe("economy", () => {
-  it("makes solo level 1 free and every later level dearer, in whole fives", () => {
-    expect(levelFee(1)).toBe(0);
+  it("pays more for every later solo level, in whole fives", () => {
     for (let n = 2; n <= 30; n++) {
-      expect(levelFee(n)).toBeGreaterThan(levelFee(n - 1));
-      expect(levelFee(n) % 5).toBe(0);
+      expect(levelReward(n)).toBeGreaterThan(levelReward(n - 1));
+      expect(levelReward(n) % 5).toBe(0);
     }
   });
-  it("pays a first clear enough for the next level, and a replay less but still a profit", () => {
-    for (let n = 1; n < 30; n++) {
-      expect(levelReward(n, true)).toBeGreaterThanOrEqual(levelFee(n + 1));
-      expect(levelReward(n, true)).toBeGreaterThan(levelReward(n, false));
-      if (n > 1) expect(levelReward(n, false)).toBeGreaterThan(levelFee(n));
-    }
+  it("lets a new player try the first room, and the first clears pay for more tries", () => {
+    expect(START_COINS).toBeGreaterThanOrEqual(roomFee(1));
+    expect(levelReward(1) + levelReward(2)).toBeGreaterThanOrEqual(roomFee(1));
   });
-  it("lets a new player afford the first levels", () => {
-    expect(START_COINS).toBeGreaterThanOrEqual(levelFee(2));
-  });
-  it("prices co-op rooms the same way", () => {
+  it("prices co-op rooms on a rising curve, and a win pays more than a try costs", () => {
     for (let n = 2; n <= 10; n++) expect(roomFee(n)).toBeGreaterThan(roomFee(n - 1));
     for (let n = 1; n <= 10; n++) {
       expect(roomFee(n) % 5).toBe(0);
@@ -62,7 +55,7 @@ describe("wallet", () => {
   });
 });
 
-describe("solo fees", () => {
+describe("solo levels", () => {
   // play a level through the live session with its proof, as a player would
   const win = (def: LevelDef) => {
     for (const a of decodeProof(def.proof!)) {
@@ -74,33 +67,29 @@ describe("solo fees", () => {
   };
   const [l1, l2] = levelsOf("destination");
 
-  it("charges on entering, not on retries, and pays a win", () => {
+  it("are free to play and retry, and pay their first clear once", () => {
     resetSave(); leaveLevel();
-    expect(enterLevel(l1)).toBe(true);
-    expect(coins()).toBe(START_COINS);                  // level 1 is free
-    win(l1);
-    expect(coins()).toBe(START_COINS + levelReward(1, true));
-    expect(S.reward).toBe(levelReward(1, true));
-
-    const before = coins();
-    expect(enterLevel(l2)).toBe(true);
-    expect(coins()).toBe(before - levelFee(2));
-    restart(); restart();                               // retries cost nothing
-    expect(enterLevel(l2)).toBe(true);                  // nor does Play again before leaving
-    expect(coins()).toBe(before - levelFee(2));
+    save.coins = 0;
+    expect(enterLevel(l2)).toBe(true);                  // free, even with no coins
+    restart(); restart();
+    expect(coins()).toBe(0);
+    expect(rewardNow(l2)).toBe(levelReward(2));
     win(l2);
-    expect(coins()).toBe(before - levelFee(2) + levelReward(2, true));
-    // the win used the entry up: another go pays again, and a replay pays less
-    expect(feeNow(l2)).toBe(levelFee(2));
-    expect(rewardNow(l2)).toBe(levelReward(2, false));
+    expect(S.reward).toBe(levelReward(2));
+    expect(coins()).toBe(levelReward(2));
+    // a replay is free and pays nothing
+    expect(rewardNow(l2)).toBe(0);
+    expect(enterLevel(l2)).toBe(true);
+    win(l2);
+    expect(S.reward).toBe(0);
+    expect(coins()).toBe(levelReward(2));
   });
 
-  it("charges again after leaving, and refuses when the balance is short", () => {
+  it("pays level 1's first clear too", () => {
     resetSave(); leaveLevel();
-    expect(enterLevel(l2)).toBe(true);
-    leaveLevel();
-    expect(enterLevel(l2)).toBe(false);                 // 100 - 55 left: 45 < 55
-    expect(coins()).toBe(START_COINS - levelFee(2));
+    expect(enterLevel(l1)).toBe(true);
+    win(l1);
+    expect(coins()).toBe(START_COINS + levelReward(1));
   });
 });
 
@@ -130,17 +119,18 @@ describe("co-op fees", () => {
   const team = Array.from({ length: 3 }, () => ({ kind: "bot" as const, skill: "hard" as const }));
   const [room1] = roomsOf("collect");
 
-  it("charges each start, pays a win, and Play again after a win pays again", () => {
+  it("charges every attempt, restarts included, and pays a win", () => {
     resetSave(); leaveMatch();
+    save.coins = 1000;
     expect(roomFeeNow(room1)).toBe(roomFee(1));
     expect(payRoom(room1)).toBe(true);
-    expect(coins()).toBe(START_COINS - roomFee(1));
-    expect(roomFeeNow(room1)).toBe(0);                 // a restart before winning is free
+    expect(roomFeeNow(room1)).toBe(roomFee(1));        // a restart costs the fee again
+    expect(payRoom(room1)).toBe(true);
+    expect(coins()).toBe(1000 - 2 * roomFee(1));
     startMatch(room1, team); playOut();
     expect(M.room!.status).toBe("won");
     expect(M.reward).toBe(roomReward(1, true));
-    expect(coins()).toBe(START_COINS - roomFee(1) + roomReward(1, true));
-    expect(roomFeeNow(room1)).toBe(roomFee(1));        // the win used the entry up
+    expect(coins()).toBe(1000 - 2 * roomFee(1) + roomReward(1, true));
     expect(roomRewardNow(room1)).toBe(roomReward(1, false));
     leaveMatch();
   });

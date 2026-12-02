@@ -3,7 +3,7 @@ import { rng } from "./bot";
 import { beatOf, lethalAt } from "./hazards";
 
 // ---------------------------------------------------------------------------
-// ENDLESS — the coins of an Endless run. Every step pays a coin when it lands a boot on a tile
+// ENDLESS — the coins of an Endless run, which is one free run a day on the day's board. Every step pays a coin when it lands a boot on a tile
 // that boot hasn't stood on in its last few steps (so turning in place pays nothing), and now
 // and then a tile lights up as a ×10 for a few beats. The board is levels/endless.ts; the
 // live session (session.ts) calls these and banks each gain at once, so a run's coins are
@@ -21,6 +21,24 @@ export const BONUS_BEATS = 8;
 const BONUS_GAP: [number, number] = [8, 16];
 
 export interface Bonus { x: number; y: number; until: number }
+
+// ---- the day: one run each, on the same board for everyone ---------------------------------
+const pad = (n: number) => String(n).padStart(2, "0");
+/** the phone's own date, YYYY-MM-DD: a new run opens at local midnight */
+export function today(now = new Date()): string {
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+/** the day's board seed: the same date gives everyone the same board */
+export function seedOf(day: string): number {
+  let h = 2166136261;                              // FNV-1a
+  for (const c of day) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+/** milliseconds until the next run opens */
+export function msToTomorrow(now = new Date()): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime();
+}
 
 export const E = {
   /** coins this run */

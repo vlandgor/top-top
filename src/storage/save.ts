@@ -28,6 +28,9 @@ export interface Save {
   owned?: string[];
   /** Endless: the most coins one run earned */
   endlessBest?: number;
+  /** Endless: the day of the last run (YYYY-MM-DD, the phone's own date), and what it earned */
+  endlessDay?: string;
+  endlessToday?: number;
 }
 
 const SAVE_KEY = "topTop.v1";

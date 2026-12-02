@@ -53,8 +53,8 @@ them, so whatever the solver proves, a player can do.
 | Waves *(in progress)* | blue | A repeating sweep leaves lights behind it; the next pass washes away what's left. Collect enough of them. |
 
 Destination, Collect All and Sequence are free; Survival and Waves are paid (see Economy).
-**Endless** (gold) sits beside them on the Play tab: not a mode with levels but the free,
-never-ending board where coins are earned.
+**Endless** (gold) sits beside them on the Play tab: not a mode with levels but a free daily
+run on a never-ending board, where coins are earned.
 
 ## Levels
 
@@ -196,8 +196,8 @@ filled button is Play.
 - **Play tab:** *Play together* on top, with the lobby's floor and team, opening the co-op lobby.
   Below it, **Solo**: the five modes in a row, each with its progress; the mode you were last in
   is picked out in its colour with its next level, and a mode still to unlock shows *Unlock* in
-  gold. Tapping a mode goes straight to its levels. The sixth column is **Endless**, in gold,
-  with your best run.
+  gold. Tapping a mode goes straight to its levels. The sixth column is **Endless**, in gold:
+  today's run, or when the next one opens.
 - **Small screens and long languages:** nothing is cut off (`src/ui/fit.ts`, checked by
   `tools/audit-screens.py` at seven sizes from 568×320 to 1280×800, in every language). The
   level, mode and lobby panels scroll when their content outgrows a short screen, with Play /
@@ -369,81 +369,77 @@ before. All the prices are in `src/game/economy.ts` (pure functions, tested in
 `tests/economy.test.ts`) so they can be tuned in one place. "Coins" is a placeholder name for
 the currency.
 
+**Where coins come from:** the first clear of each solo level, the daily Endless run, and
+co-op wins. **Where they go:** co-op, where every attempt costs each person the room's fee.
+
 ### Access
 
 - **Free:** Destination, Collect All, Sequence. **Paid** (a one-time unlock each): Survival and
   Waves. Unlocking a mode opens its solo levels and its co-op rooms; a room in a paid mode plays
   when the host owns the mode (guests don't need to).
-- A locked mode shows *Unlock* in gold on the Play tab and the modes screen; its levels screen
-  explains the mode and has the Unlock button.
+- A locked mode shows *Unlock* in gold on the Play tab and a gold lock in the modes list; its
+  levels screen explains the mode and has the Unlock button.
 - **Until in-app purchases** Unlock is a placeholder: free in the dev build (Top Top Dev and
   `npm run dev`), *coming soon* everywhere else. What was unlocked survives Reset progress.
-- Levels still open in order (clearing one opens the next); entering one also costs its fee.
+- Solo levels still open in order (clearing one opens the next).
 
 ### Coins
 
-- A new player starts with **100 coins**. The balance shows in gold in the main menu's top line
-  and in the levels screen's header.
+- A new player starts with **100 coins**: enough for one try at the first co-op room. The
+  balance shows in gold in the main menu's top line and in the levels screen's header.
 - The wallet (`src/storage/wallet.ts`) keeps the balance in the save on the phone for now;
   Reset progress puts it back to 100. Every change goes through `spend()` and `earn()`, so it
   can move to Supabase (the server checks every fee and reward) before real-money purchases.
 
 ### Solo levels
 
-- **The fee is paid once, on entering a level.** Retries are free until you leave it (back to
-  Levels or the menu) or win it, so dying often is part of the game, not a tax.
-- **Win:** the first clear pays 3× the fee; a replay of a cleared level pays 1.5× the fee. The
-  win screen shows it, and Next level and Retry show their fee.
-- Level 1 of each mode is free and its first clear pays 60. After that the fee grows about 10%
-  a level: 50 × 1.1^(n−1), rounded to 5.
-- The levels screen shows the fee on Play and what a win pays. Short of coins, Play says how
-  many are missing and goes to Endless.
+- **Free to play and to retry**, as often as you like.
+- **The first clear of each level pays, once**; replays pay nothing. The levels screen shows
+  what the first clear pays (or *Replays are free and pay nothing*), and the win screen what
+  the win paid.
+- Level 1 pays 60; from level 2 the pay grows about 10% a level: 165 × 1.1^(n−2), rounded to 5.
 
-| Level | Fee | First clear | Replay |
-|---|---|---|---|
-| 1 | free | 60 | 0 |
-| 2 | 55 | 165 | 85 |
-| 5 | 75 | 225 | 115 |
-| 10 | 120 | 360 | 180 |
-| 15 | 190 | 570 | 285 |
-| 20 | 305 | 915 | 460 |
-| 25 | 490 | 1470 | 735 |
-| 30 | 795 | 2385 | 1195 |
-
-A first clear always pays for the next level (the tests check this), so a player who keeps
-winning never runs dry; one who keeps quitting levels does.
+| Level | 1 | 2 | 5 | 10 | 15 | 20 | 25 | 30 |
+|---|---|---|---|---|---|---|---|---|
+| First clear pays | 60 | 165 | 220 | 355 | 570 | 915 | 1475 | 2380 |
 
 ### Co-op rooms
 
-- **Every person pays the room's fee** from their own wallet when it starts; bots (test bot
-  friends too) play free. Play again is free until a win uses the entry up; going back to the
-  lobby or the levels pays again.
+- **Every attempt costs each person the room's fee**: starting a room, Play again and Restart
+  from the pause menu all charge, from each person's own wallet. Bots (test bot friends too)
+  play free.
 - **Win:** each person gets 3× the fee for their first clear of that room (at any team size),
   1.5× after. The results screen shows it.
 - Fee: 100 × 1.25^(n−1), rounded to 5 (room 1: 100, room 5: 245, room 10: 745).
 - **Online**, each guest's phone tells the host its balance (on joining, after paying, after a
   win). The rooms screen names whoever is short and won't start until everyone can pay. A guest
-  whose balance changed in between still plays, for no reward. Alone with bots and short of
-  coins, Play goes to Endless.
+  whose balance changed in between still plays, for no reward. Alone with bots, short of
+  coins, and today's Endless run not played yet, Play goes to Endless.
 
-### Endless
+### Endless: the daily run
 
 The coin source for a player who has run out, and a relaxed way to play (`src/game/endless.ts`,
 `src/levels/endless.ts`).
 
-- The sixth column on the Play tab, in gold, with your best run. **Always free and open.**
-- **A fresh board every run**, 9×6 at 100 bpm: one sentry walks a ring around the middle from
-  the start; then sweeps join one by one. For the first minute or so one thing happens at a
-  time (a front at 10 s, then a front or a pulse every 11 s, never both); a waterfall joins at
-  1:12, a second, faster front at 2:00 and a faster pulse at 2:45, and they start to overlap.
-  Gaps are wide and move only a little each pass. Nothing reaches the start for 8 s.
+- **One free run a day**, on **the same board for everyone** that day: the board is made from
+  the date (the phone's own calendar day, so a new run opens at local midnight). Starting the
+  run uses the day up: a hit ends it, leaving ends it, and it can't be restarted.
+- The sixth column on the Play tab, in gold: *Free · once a day* while today's run is open;
+  once played it dims and says when the next opens (*Back in 13h 41m*), and tapping it shows
+  what today's run earned.
+- **The board**, 9×6 at 100 bpm: one sentry walks a ring around the middle from the start; then
+  sweeps join one by one. For the first minute or so one thing happens at a time (a front at
+  10 s, then a front or a pulse every 11 s, never both); a waterfall joins at 1:12, a second,
+  faster front at 2:00 and a faster pulse at 2:45, and they start to overlap. Gaps are wide and
+  move only a little each pass. Nothing reaches the start for 8 s.
 - **1 coin per step** that lands a boot on a tile it hasn't stood on in its last 8 steps, so
   turning in place pays nothing. Each paying step floats a gold *+1*.
 - **Gold ×10 tile:** 8–16 beats after the last one, a safe tile 2–4 steps from the pair lights
   up for 8 beats (blinking at the end); a step onto it pays 10.
 - Coins are banked as they come. A hit ends the run: *Run over* with the coins, time, presses,
-  the balance and the best run, then Play again or Menu. The best run is kept.
-- Plays Waves' floating track. First run shows a tip.
+  the balance, the best run and when the next run opens, then Menu. The dev build also offers
+  *Play again (dev build)*, which replays the day's board, for testing.
+- Plays Waves' floating track. The first run shows a tip.
 - Measured: walking earns about 70 coins a minute at a press every 0.75 s and 150 at a press
   every 0.375 s, before ×10 tiles. Bots last a median of about 2 minutes (Pro), 1:45
   (Regular), 1:20 (Rookie).
@@ -451,10 +447,10 @@ The coin source for a player who has run out, and a relaxed way to play (`src/ga
 ### Build order
 
 1. ~~**Wallet**~~ Done.
-2. ~~**Solo fees and rewards**~~ Done.
-3. ~~**Endless mode**~~ Done.
+2. ~~**Solo fees and rewards**~~ Done; later changed: solo is free, first clears pay once.
+3. ~~**Endless mode**~~ Done; later made a daily run.
 4. ~~**Mode locks**~~ Done (the Unlock placeholder until in-app purchases).
-5. ~~**Co-op fees and rewards**~~ Done.
+5. ~~**Co-op fees and rewards**~~ Done; every attempt pays.
 6. ~~**30 solo levels and 10 rooms per mode**~~ Done for solo; 10 rooms each for Collect All and
    Survival, the modes with co-op rules (the others get rooms with their rules).
 7. Later: the wallet on Supabase, in-app purchases, the currency's real name.
