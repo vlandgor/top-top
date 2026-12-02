@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+
+// These tests are long and fully synchronous (minutes of bot teams playing rooms). Vitest only
+// hears back from its worker between macrotasks, so without a pause it times out after 60 s
+// ("Timeout calling onTaskUpdate") even though every test passes. Let it breathe after each.
+afterEach(() => new Promise<void>(r => setTimeout(r, 0)));
 import type { LevelDef } from "../src/core/types";
 import { parseLevel } from "../src/levels/parse";
 import { forPlayers, ROOMS } from "../src/levels/rooms";
