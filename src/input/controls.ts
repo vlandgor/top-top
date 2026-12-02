@@ -1,7 +1,7 @@
 import type { Boot } from "../core/types";
-import { input, restart, S } from "../game/session";
+import { input, isEndless, restart, S } from "../game/session";
 import { M, matchInput } from "../game/match";
-import { $, pauseAny, roomPaused, unpause } from "../ui/menus";
+import { $, pauseAny, playEndless, roomPaused, unpause } from "../ui/menus";
 import { againRoom } from "../ui/room";
 
 // CONTROLS — one button per boot, on each side of the board, or tap the left / right half of
@@ -28,6 +28,8 @@ export function initControls(){
     if (k === "arrowleft" || k === "a") { tap(0); e.preventDefault(); }
     else if (k === "arrowright" || k === "d") { tap(1); e.preventDefault(); }
     else if (k === "r" && M.active && M.phase !== "over") againRoom();
+    // Endless: R starts a new run (a hit can't be undone); a level just restarts
+    else if (k === "r" && (S.screen === "play" || S.screen === "paused") && isEndless()) playEndless();
     else if (k === "r" && (S.screen === "play" || S.screen === "paused")) { S.attempt++; restart(); unpause(); }
     else if (k === "escape") {
       if (M.active) { if (roomPaused()) unpause(); else pauseAny(); }

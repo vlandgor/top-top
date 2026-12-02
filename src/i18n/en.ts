@@ -188,7 +188,6 @@ const ui = {
   "lv.prizeFirst": "First clear pays {n}",
   "lv.prizeAgain": "A clear pays {n}",
   "lv.prizeNone": "Clears again pay nothing",
-  "lv.short": "Need {n} more coins",
   "lv.feeNote": "Pay once, retry for free until you leave",
   "endless": "Endless",
   "endless.free": "Free · earn coins",

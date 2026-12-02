@@ -177,7 +177,6 @@ const fr: Pack = {
     "lv.prizeFirst": "Première réussite : {n}",
     "lv.prizeAgain": "Une réussite rapporte {n}",
     "lv.prizeNone": "Les réussites suivantes ne rapportent rien",
-    "lv.short": "Il manque {n} pièces",
     "lv.feeNote": "Payez une fois, réessayez gratuitement jusqu'à ce que vous partiez",
     "endless": "Sans fin",
     "endless.free": "Gratuit · gagnez des pièces",

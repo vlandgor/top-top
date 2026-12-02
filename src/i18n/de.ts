@@ -177,7 +177,6 @@ const de: Pack = {
     "lv.prizeFirst": "Erster Sieg bringt {n}",
     "lv.prizeAgain": "Ein Sieg bringt {n}",
     "lv.prizeNone": "Weitere Siege bringen nichts",
-    "lv.short": "Dir fehlen {n} Münzen",
     "lv.feeNote": "Einmal zahlen, neu versuchen ist gratis, bis du gehst",
     "endless": "Endlos",
     "endless.free": "Gratis · Münzen verdienen",

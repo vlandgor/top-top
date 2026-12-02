@@ -177,7 +177,6 @@ const es: Pack = {
     "lv.prizeFirst": "La primera victoria paga {n}",
     "lv.prizeAgain": "Una victoria paga {n}",
     "lv.prizeNone": "Repetirlo ya no paga",
-    "lv.short": "Te faltan {n} monedas",
     "lv.feeNote": "Pagas una vez; reintentar es gratis hasta que salgas",
     "endless": "Sin fin",
     "endless.free": "Gratis · gana monedas",
