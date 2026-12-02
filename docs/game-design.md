@@ -198,6 +198,13 @@ filled button is Play.
   is picked out in its colour with its next level, and a mode still to unlock shows *Unlock* in
   gold. Tapping a mode goes straight to its levels. The sixth column is **Endless**, in gold,
   with your best run.
+- **Small screens and long languages:** nothing is cut off (`src/ui/fit.ts`, checked by
+  `tools/audit-screens.py` at seven sizes from 568×320 to 1280×800, in every language). The
+  level, mode and lobby panels scroll when their content outgrows a short screen, with Play /
+  Select / Choose a game pinned at the bottom; the solo modes row scrolls sideways (fading at
+  its edge) rather than shortening names; a subtitle or a repeated blurb that doesn't fit is
+  hidden whole; the rail's labels shrink to fit; in the HUD the level's name stays whole and
+  the goal's label, then the team's dots, give way.
 - **Settings tab:** its sections on the left (Sound, Language, Controls, Help, Your save, About), each
   with a short value (On, 0%, the version), and the open section on the right as rows: a
   switch, a link or a fact. Controls shows your boots between the two edge rails. New settings

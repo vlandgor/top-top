@@ -17,6 +17,7 @@ import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
 import { canUnlock, coins, ownsMode, unlockMode } from "../storage/wallet";
+import { fitHud, fitText, initFit } from "./fit";
 
 const COIN = `<i class="coin"></i>`;
 /** a price after a button's label; nothing when it's free */
@@ -39,6 +40,7 @@ export function $<T extends HTMLElement = HTMLElement>(id: string): T { return d
 
 export function show(id: string | null){
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+  queueMicrotask(fitText);                       // once the caller has filled the screen in
   $("ui").classList.toggle("on", !!id);
   const inLevel = !id || id === "sPause" || id === "sWin";
   $("bLeft").classList.toggle("off", !inLevel);
@@ -175,7 +177,7 @@ function buildModeList(){
     const b = document.createElement("button");
     b.className = "mbtn"; b.dataset.mode = m.id;
     b.style.setProperty("--c", ACCENT[m.id]);
-    const tag = coop && !playable(m.id) ? `<em>${t("soon")}</em>` : !ownsMode(m.id) ? `<em>${t("lock.paid")}</em>` : !coop && m.wip ? `<em>${t("new")}</em>` : "";
+    const tag = coop && !playable(m.id) ? `<em>${t("soon")}</em>` : !ownsMode(m.id) ? `<em class="lock" title="${t("lock.paid")}">${LOCK}</em>` : !coop && m.wip ? `<em>${t("new")}</em>` : "";
     b.innerHTML = `<i></i><b>${m.name}</b>${tag}<small>${st.total ? `${st.cleared}/${st.total}` : ""}</small>`;
     b.onclick = () => { sfx("click"); selectMode(m.id); };
     list.appendChild(b);
@@ -486,7 +488,9 @@ export function syncHud(){
   const v = r.lv.def.mode === "survival"
     ? t("secs", { n: Math.max(0, (b - a) * r.lv.beat * TICK_MS / 1000).toFixed(0) })
     : r.lv.def.mode === "destination" ? fmtTime(r.tick) : `${a}/${b}`;
-  const el = $("hGoalVal"); if (el.textContent !== v) el.textContent = v;
+  const el = $("hGoalVal");
+  if (el.textContent!.length !== v.length) { el.textContent = v; fitHud(); }
+  else if (el.textContent !== v) el.textContent = v;
   const at = $("attempt"), label = t("hud.attempt", { n: S.attempt });
   if (at.textContent !== label) at.textContent = label;
   at.classList.toggle("on", S.screen === "play" && r.tick < 12 && S.attempt > 1);
@@ -508,6 +512,7 @@ export function back(): boolean {
 }
 
 export function initMenus(){
+  initFit();
   S.onWin = onWin;
   S.onEndlessOver = onEndlessOver;
   initRoom();

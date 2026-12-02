@@ -15,6 +15,7 @@ import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
 import { A } from "../net/account";
 import { INVITE_MS, invite, leave, myId, netNow, onHosting, onParty, onPartyMsg, P, partySend, publishLobby, uninvite, type SeatWire } from "../net/party";
 import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, toast } from "./menus";
+import { fitHud } from "./fit";
 
 // ---------------------------------------------------------------------------
 // ROOM UI — the co-op lobby, the in-room HUD and the results screen.
@@ -381,11 +382,16 @@ export function syncRoomHud(){
   // Survival's clock is its goal, so it goes in the goal slot; elsewhere it's the time limit
   const survival = r.lv.def.mode === "survival";
   const v = survival ? clockText(s || 0) : `${r.got}/${r.lv.items.length}`, el = $("hGoalVal");
+  // a value growing a character can crowd the level's name: fit the HUD again when it does
+  let grew = el.textContent!.length !== v.length;
   if (el.textContent !== v) el.textContent = v;
   const lives = `♥ ${Math.max(0, r.lives)}`, hl = $("hLives");
+  if (hl.textContent!.length !== lives.length) grew = true;
   if (hl.textContent !== lives) hl.textContent = lives;
   const clock = survival || s === null ? "" : clockText(s), hc = $("hClock");
+  if (hc.textContent!.length !== clock.length) grew = true;
   if (hc.textContent !== clock) hc.textContent = clock;
+  if (grew) fitHud();
   hc.classList.toggle("low", !survival && s !== null && s <= 10);
   $("hDots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("out", !r.pairs[i]?.alive));
 }

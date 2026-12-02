@@ -22,6 +22,7 @@ npm run build      # strict type-check, then a production build into dist/
 npm run solve      # level design: fewest presses and time for each level (npm run solve d3 r2)
 npm run gen-levels # build levels 21-30 of one or more modes (npm run gen-levels waves); FRESH=1 rebuilds all
 npm run gen-rooms  # build co-op rooms 2-10 (npm run gen-rooms survival), proven by bot teams
+python3 tools/audit-screens.py  # with npm run dev on port 5173: nothing cut off, at 7 sizes, in every language
 npm run reprove    # after a rules change: re-solve every level, rewriting only its proof
 ```
 

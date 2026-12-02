@@ -231,8 +231,9 @@ canvas{display:block}
 #lvTitle{color:var(--accent)}
 .lvblurb{color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lvprog .coins{margin-right:6px}
-.lvprog{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--dim);font-size:13px;flex:none;font-variant-numeric:tabular-nums}
-.progress{width:110px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.lvprog{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--dim);font-size:13px;flex:0 1 auto;min-width:0;font-variant-numeric:tabular-nums}
+.lvprog>span{flex:none;white-space:nowrap}
+.progress{width:110px;flex:0 1 110px;min-width:24px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
 .progress i{display:block;height:100%;width:0;background:var(--accent);box-shadow:0 0 8px var(--accent);border-radius:2px}
 .lvbody{display:flex;gap:14px;width:100%;flex:1;min-height:0}
 #levelGrid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,58px);gap:8px;
@@ -337,7 +338,8 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .kinds{min-width:0;overflow:hidden}
 .kind{white-space:nowrap}
 /* small phones: the count makes way for the kinds */
-@media (max-width:700px){ #skCount{display:none} .kind{font-size:12.5px} }
+@media (max-width:700px){ .kind{font-size:12.5px} }
+#skCount{min-width:0;overflow:hidden}
 #skinGrid{flex:1;display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:1fr;gap:2px 4px;min-height:0}
 .skin{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:0;background:none;border:0;
   padding:2px 0 6px;color:#9fb2ae;font:inherit;cursor:pointer}
@@ -537,3 +539,65 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 #npMsg{min-height:14px;font-size:11px;color:var(--coral)}
 .nprow{display:flex;justify-content:flex-end;gap:10px}
 .nprow .big{min-width:110px}
+
+/* ---- small screens and long languages: nothing is cut off (see also ui/fit.ts) ---------------
+   The level, mode and lobby panels scroll when their content outgrows a short screen, with
+   their main button pinned in view at the bottom; stat labels wrap instead of being cut; the
+   solo modes on the Play tab scroll sideways rather than shortening names ---- */
+#levelInfo{overflow-y:auto;overscroll-behavior:contain}
+#modeInfo .info,#lobbyInfo .info{overflow-y:auto;overscroll-behavior:contain}
+#bLevelPlay,#bModeSelect,#bRoomNext{position:sticky;bottom:0;z-index:1}
+/* what scrolls under a pinned button fades out above it */
+#bLevelPlay::before,#bModeSelect::before,#bRoomNext::before{content:"";position:absolute;left:-14px;right:-14px;bottom:100%;
+  height:18px;background:linear-gradient(transparent,var(--panel));pointer-events:none}
+#bLevelPlay::after,#bModeSelect::after,#bRoomNext::after{content:"";position:absolute;left:-14px;right:-14px;top:100%;
+  height:14px;background:var(--panel);pointer-events:none}
+/* short screens: the level and mode panels tighten up before anything has to scroll */
+@media (max-height:400px){
+  #levelInfo,#modeInfo{padding:10px 12px;gap:6px}
+  #levelInfo h3,#modeInfo h3{font-size:17px}
+  #levelInfo p,#modeInfo p{font-size:12px;line-height:1.3}
+  .chips span{font-size:9.5px;padding:1px 7px}
+  .mstats b{font-size:14px}
+  .mstats div{padding-top:3px;padding-bottom:3px}
+  #bLevelPlay,#bModeSelect,#bRoomNext{padding:9px}
+  .prize{font-size:12px;margin-top:2px}
+}
+#modeInfo p{display:block;-webkit-line-clamp:unset;overflow:visible}
+#lobbyInfo p{overflow:visible;flex:none}
+.mstats{flex-wrap:wrap}
+.mstats div{min-width:64px}
+.mstats b{white-space:nowrap}
+.mstats span{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15}
+/* narrow: the mode's preview gives its room to the text */
+@media (max-width:760px){
+  #modeInfo{grid-template-columns:minmax(0,1fr)} #modePreview{display:none}
+  .mbtn{gap:8px;padding:0 10px} .mbtn b{font-size:13.5px}
+  .mbtn em:not(.lock){font-size:8px;letter-spacing:.06em;padding:1px 4px}
+}
+/* the modes list: a locked mode is a gold lock, and the name never pushes the count out */
+.mbtn b{min-width:0}
+.mbtn small{flex:none}
+.mbtn em.lock{display:flex;border:0;padding:0;color:var(--gold)}
+.mbtn em.lock svg{width:14px;height:14px}
+/* the Play tab's solo modes: every name whole; when six don't fit, the row scrolls sideways */
+#soloModes{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr);
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+#soloModes::-webkit-scrollbar{display:none}
+/* more modes off to the right: the row fades out at its edge (ui/fit.ts sets .more) */
+#soloModes.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
+.smode b{overflow:visible;text-overflow:clip}
+/* the main menu's top line: the subtitle gives way first (shown whole or not at all) */
+.msub{min-width:0;overflow:hidden}
+.mtop>*:not(.msub):not(.grow){flex-shrink:0}
+/* the tab rail's labels shrink to fit their box (ui/fit.ts) */
+.rail .tab>span{display:block;max-width:100%;overflow:hidden;white-space:nowrap}
+/* the HUD: the level's name before the mode line, which gives way first */
+#hName{flex:0 1 auto;min-width:0}
+#hMode{min-width:0;overflow:hidden}
+/* rows whose explanation is longer than the row wraps it */
+.stx small{white-space:normal;overflow:visible}
+/* How to play: on a short screen the lesson column scrolls */
+.hwleft{overflow-y:auto;overscroll-behavior:contain}
+/* pill buttons with a long label grow instead of cutting it */
+.fpill.big{height:auto;min-height:32px;padding-top:6px;padding-bottom:6px;line-height:1.2}

@@ -1,0 +1,97 @@
+# SCREEN AUDIT — checks that nothing on any screen is cut off or off-screen, at seven landscape
+# phone and tablet sizes and in every language. It drives the game through its own functions
+# (so it needs the dev server, which serves the modules: npm run dev -- --port 5173), and
+# reports text that is cut ("…" or hidden overflow), cut by a box that hides overflow, or
+# outside the screen, unless a scrolling panel can reach it. No output means all clear.
+#
+#   python3 tools/audit-screens.py                  every language
+#   python3 tools/audit-screens.py shots en,uk      also screenshots of each problem, in /tmp
+#
+# Needs Python Playwright and Chrome (CHROME=/path/to/chrome if it isn't /usr/bin/google-chrome).
+import asyncio, json, os, sys
+from playwright.async_api import async_playwright
+SIZES = [(568,320),(640,360),(740,360),(844,390),(932,430),(1024,600),(1280,800)]
+LANGS = sys.argv[2].split(",") if len(sys.argv) > 2 else ["en","uk","fr","es","de"]
+SHOTS = len(sys.argv) > 1 and sys.argv[1] == "shots"
+IMPORTS = """const U=await import('/src/ui/menus.ts'),R=await import('/src/ui/room.ts'),L=await import('/src/levels/levels.ts'),
+RM=await import('/src/levels/rooms.ts'),G=await import('/src/game/session.ts'),MT=await import('/src/game/match.ts'),H=await import('/src/ui/howto.ts');"""
+STATES = {
+ "menu-play": "U.goMenu('play')",
+ "menu-boots": "U.goMenu('boots')",
+ "menu-friends": "U.goMenu('friends')",
+ **{f"settings-{i}": f"U.goMenu('settings'); document.querySelectorAll('.ssec')[{i}]?.click()" for i in range(7)},
+ "howto": "H.openHowTo()",
+ "modes-solo": "U.goModes(false)",
+ "modes-coop": "U.goModes(true)",
+ "levels-dest": "U.goLevels('destination', false)",
+ "levels-dest-30": "U.goLevels('destination', false); document.querySelectorAll('.lvl')[29]?.click()",
+ "levels-locked": "U.goLevels('survival', false)",
+ "levels-short": "G.S.paid=null; (await import('/src/storage/save.ts')).save.coins=3; U.goLevels('collect', false)",
+ "levels-coop": "(await import('/src/storage/save.ts')).save.coins=123456; U.goLevels('collect', true)",
+ "lobby": "R.goLobby()",
+ "play-hud": "U.play(L.levelsOf('sequence')[25])",
+ "pause": "U.play(L.levelsOf('sequence')[25]); U.pauseAny()",
+ "win": "U.play(L.levelsOf('collect')[24]); G.S.reward=123456; G.S.onWin()",
+ "endless-hud": "U.playEndless()",
+ "endless-over": "U.playEndless(); G.S.onEndlessOver()",
+ "room-hud": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<40;i++) MT.updateMatch(0.125)",
+ "room-over": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<6000 && MT.M.active;i++) MT.updateMatch(0.125)",
+}
+AUDIT = r"""() => {
+  const vw=innerWidth, vh=innerHeight, out=[];
+  const nm = e => e.id ? '#'+e.id : e.tagName.toLowerCase()+(typeof e.className==='string'&&e.className ? '.'+e.className.trim().split(/\s+/).join('.') : '');
+  const path = e => { const a=[]; for(let x=e;x&&a.length<3;x=x.parentElement) a.unshift(nm(x)); return a.join('>'); };
+  const scrolls = p => { const cs=getComputedStyle(p); return /(auto|scroll)/.test(cs.overflowY+' '+cs.overflowX); };
+  const roots = [...document.querySelectorAll('.screen.on'), ...(document.querySelector('.screen.on') ? [] : [document.getElementById('hud')])].filter(Boolean);
+  const seen = new Set();
+  for (const root of roots) for (const el of [root, ...root.querySelectorAll('*')]) {
+    const cs = getComputedStyle(el);
+    if (cs.display==='none' || cs.visibility==='hidden' || el.closest('[hidden]')) continue;
+    const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
+    const own = [...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(' ').trim();
+    const txt = (own || el.textContent || '').trim().replace(/\s+/g,' ').slice(0,40);
+    const isText = !!own || ['BUTTON','INPUT'].includes(el.tagName) || el.matches('.progress,.coin,.teamchip,svg');
+    // text cut inside its own box (ellipsis or hidden overflow)
+    if (isText && el.tagName!=='CANVAS' && !['bLevelPlay','bModeSelect','bRoomNext'].includes(el.id) && /hidden|clip/.test(cs.overflowX+cs.overflowY+cs.textOverflow) && !scrolls(el)
+        && (el.scrollWidth > el.clientWidth+1 || el.scrollHeight > el.clientHeight+2)) out.push(['truncated', path(el), `${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight}`, txt]);
+    if (!isText) continue;
+    // cut by an ancestor that hides overflow, or outside the screen, unless a scroller can reach it
+    let cut = null;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const ps = getComputedStyle(p);
+      if (scrolls(p)) break;
+      if (/hidden|clip/.test(ps.overflowX+ps.overflowY)) { const q=p.getBoundingClientRect(); if (r.right>q.right+1||r.bottom>q.bottom+1||r.left<q.left-1||r.top<q.top-1) { cut = nm(p); } break; }
+    }
+    const inScroller = (() => { for (let p=el.parentElement;p;p=p.parentElement) if (scrolls(p)) return true; return false; })();
+    if (cut) out.push(['cut-by '+cut, path(el), `${Math.round(r.left)},${Math.round(r.top)}-${Math.round(r.right)},${Math.round(r.bottom)}`, txt]);
+    else if (!inScroller && (r.right>vw+1||r.bottom>vh+1||r.left<-1||r.top<-1)) out.push(['offscreen', path(el), `${Math.round(r.left)},${Math.round(r.top)}-${Math.round(r.right)},${Math.round(r.bottom)}`, txt]);
+  }
+  return out;
+}"""
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+        total = {}
+        for lang in LANGS:
+            for (w,h) in SIZES:
+                pg = await b.new_page(viewport={"width":w,"height":h})
+                save = {"coins":123456,"lang":lang,"endlessBest":12345,"roomSlots":["normal","hard","easy"],
+                        "done":{f"d{i}":{"presses":123,"ticks":4567} for i in range(1,30)},"attempts":{"d30":1234}}
+                await pg.add_init_script(f"localStorage.setItem('topTop.v1', {json.dumps(json.dumps(save))})")
+                await pg.goto("http://localhost:5173/"); await pg.wait_for_timeout(1500)
+                for name, js in STATES.items():
+                    try:
+                        await pg.evaluate(f"async () => {{ {IMPORTS} G.S.paid=null; MT.leaveMatch(); {js}; }}")
+                    except Exception as e:
+                        print("ERR", name, str(e)[:200]); continue
+                    await pg.wait_for_timeout(250)
+                    issues = await pg.evaluate(AUDIT)
+                    for it in issues:
+                        key = (name, it[0], it[1])
+                        total.setdefault(key, []).append(f"{lang}@{w}x{h}: {it[2]} '{it[3]}'")
+                    if SHOTS and issues: await pg.screenshot(path=f"/tmp/au_{name}_{lang}_{w}x{h}.png")
+                await pg.close()
+        for (name, kind, path), where in sorted(total.items()):
+            print(f"[{name}] {kind}  {path}  ({len(where)}x)  e.g. {where[0]}" + (f" | {where[-1]}" if len(where)>1 else ""))
+        await b.close()
+asyncio.run(main())
