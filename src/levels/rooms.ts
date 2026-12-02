@@ -1,14 +1,17 @@
 import type { LevelDef, Mode } from "../core/types";
+import { COLLECT_ROOMS } from "./rooms-collect";
+import { SURVIVAL_ROOMS } from "./rooms-survival";
 
 // ---------------------------------------------------------------------------
-// ROOMS — co-op levels for 2-4 players, kept apart from the solo levels in LEVELS. One room
-// per mode for now. A room lists one start per player ("ax,ay bx,by", left boot first)
+// ROOMS — co-op levels for 2-4 players, kept apart from the solo levels in LEVELS. Ten rooms
+// in each mode that has co-op rules (Collect All, Survival): the first is handmade here, rooms
+// 2-10 are made by tools/gen-rooms.ts (rooms-collect.ts, rooms-survival.ts). A room lists one start per player ("ax,ay bx,by", left boot first)
 // instead of putting A / B on the map; with fewer players the first starts are used. `more`
 // adds lights for a 3rd and 4th player. There's no proof: tests/room.test.ts proves a room
 // by having bot teams clear it at every player count and skill.
 // ---------------------------------------------------------------------------
 
-export const ROOMS: LevelDef[] = [
+const HANDMADE: LevelDef[] = [
   {
     id: "room-c1",
     name: "Light Hunt",
@@ -63,6 +66,10 @@ export const ROOMS: LevelDef[] = [
     ],
   },
 ];
+
+/** every room, each mode's in order: its handmade first room, then the generated ones */
+const GENERATED: LevelDef[] = [...COLLECT_ROOMS, ...SURVIVAL_ROOMS];
+export const ROOMS: LevelDef[] = HANDMADE.flatMap(first => [first, ...GENERATED.filter(r => r.mode === first.mode)]);
 
 export function roomById(id: string): LevelDef | undefined { return ROOMS.find(r => r.id === id); }
 export function roomsOf(mode: Mode): LevelDef[] { return ROOMS.filter(r => r.mode === mode); }

@@ -20,7 +20,8 @@ npm run dev        # local server with hot reload
 npm test           # rules tests, the solver proving every level can be beaten, and the music
 npm run build      # strict type-check, then a production build into dist/
 npm run solve      # level design: fewest presses and time for each level (npm run solve d3 r2)
-npm run gen-levels # regenerate the levels of one or more modes (npm run gen-levels waves)
+npm run gen-levels # build levels 21-30 of one or more modes (npm run gen-levels waves); FRESH=1 rebuilds all
+npm run gen-rooms  # build co-op rooms 2-10 (npm run gen-rooms survival), proven by bot teams
 npm run reprove    # after a rules change: re-solve every level, rewriting only its proof
 ```
 
@@ -54,7 +55,7 @@ On a phone: the button on each side of the board, or tap the left / right half o
 
 ## Making levels
 
-There are 20 levels per mode, one file per mode in `src/levels/` (`destination.ts`,
+There are 30 levels per mode, one file per mode in `src/levels/` (`destination.ts`,
 `collect.ts`, …). They're made by `tools/gen-levels.ts`, which for every slot:
 
 1. builds candidate levels from that slot's recipe. Boards grow, beats speed up, and each
@@ -65,8 +66,18 @@ There are 20 levels per mode, one file per mode in `src/levels/` (`destination.t
    for something to pass, and whether a slower player could still make it;
 4. picks the candidate that fits a smoothly rising difficulty curve.
 
+Levels 1-20 of each mode were made first, under older rules, so their recipes no longer give
+the same levels. A run keeps them as they are in the file (players' progress stays put) and
+builds only levels 21-30, continuing the curve from level 20 and sorted so each is harder than
+the last. `FRESH=1 npm run gen-levels` rebuilds all 30.
+
+Co-op rooms 2-10 of Collect All and Survival are made by `tools/gen-rooms.ts` into
+`src/levels/rooms-<mode>.ts` (room 1 of each is handmade in `rooms.ts`). A room has no proof:
+the generator keeps a candidate only once bot teams of 2-4 clear it (Regular and Pro every
+run, Rookies at least half), and `tests/room.test.ts` checks that again.
+
 Each level is saved with its `proof`, a winning input. `npm test` replays every proof
-through the rules (checking presses are at least 2 ticks apart), so all 100 levels are proven
+through the rules (checking presses are at least 2 ticks apart), so all 150 levels are proven
 beatable in under a second; `SOLVE=1 npm test` also re-solves them from scratch.
 `npm run gen-levels collect` regenerates one mode (it is seeded, so unchanged recipes give
 the same levels). Names and tips can be edited in the level files directly.

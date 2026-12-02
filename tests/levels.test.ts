@@ -11,8 +11,8 @@ describe("levels", () => {
     expect(new Set(LEVELS.map(l => l.id)).size).toBe(LEVELS.length);
   });
 
-  it("20 per mode", () => {
-    for (const m of MODES) expect(levelsOf(m.id).length, m.id).toBe(20);
+  it("30 per mode", () => {
+    for (const m of MODES) expect(levelsOf(m.id).length, m.id).toBe(30);
   });
 
   it("previews point at real levels", () => {

@@ -1,0 +1,223 @@
+import type { LevelDef } from "../core/types";
+
+// Co-op rooms 2-10 of Survival, written by tools/gen-rooms.ts (npm run gen-rooms survival).
+// Each was cleared by bot teams of every size and skill before it was kept; tests/room.test.ts
+// checks that again. Names can be edited here; to change a room, change its recipe and re-run.
+export const SURVIVAL_ROOMS: LevelDef[] = [
+  {
+    id: "room-r2",
+    name: "Heat Wave",
+    mode: "survival",
+    beat: 4, lives: 5, survive: 96,
+    map: [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+    ],
+    starts: ["1,2 2,2","8,2 9,2","1,4 2,4","8,4 9,4"],
+    sentries: [
+      {path: "0,1 10,1",pingpong: true,phase: 12},
+      {path: "0,0 10,0",pingpong: true,phase: 18},
+    ],
+    sweeps: [
+      {dir: "all",start: 10,every: 16,warn: 4,gaps: [[6,7,8,9],[4,5,6,7],[2,3,4,5],[3,4,5,6]]},
+    ],
+  },
+  {
+    id: "room-r3",
+    name: "Lava Lamp",
+    mode: "survival",
+    beat: 4, lives: 6, survive: 104,
+    map: [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+    ],
+    starts: ["1,2 2,2","8,2 9,2","1,4 2,4","8,4 9,4"],
+    sentries: [
+      {path: "0,6 10,6",pingpong: true,phase: 12},
+      {path: "0,0 10,0",pingpong: true,phase: 15},
+    ],
+    sweeps: [
+      {dir: "all",start: 10,every: 16,warn: 4,gaps: [[3,4,5,6],[6,7,8,9],[7,8,9,10],[7,8,9,10]]},
+    ],
+  },
+  {
+    id: "room-r4",
+    name: "Fire Drill",
+    mode: "survival",
+    beat: 4, lives: 6, survive: 112,
+    map: [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+    ],
+    starts: ["1,2 2,2","8,2 9,2","1,4 2,4","8,4 9,4"],
+    sentries: [
+      {path: "7,0 7,6",pingpong: true,phase: 8},
+      {path: "0,0 10,0",pingpong: true,phase: 2},
+    ],
+    sweeps: [
+      {dir: "all",start: 10,every: 15,warn: 4,gaps: [[3,4,5,6],[1,2,3,4],[1,2,3,4],[2,3,4,5]]},
+      {dir: "down",start: 18,every: 15,warn: 4,gaps: [[1,2,3],[0,1,2],[3,4,5],[3,4,5]]},
+    ],
+  },
+  {
+    id: "room-r5",
+    name: "Hold the Line",
+    mode: "survival",
+    beat: 4, lives: 6, survive: 120,
+    map: [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+    ],
+    starts: ["1,2 2,2","8,2 9,2","1,4 2,4","8,4 9,4"],
+    sentries: [
+      {path: "7,0 7,6",pingpong: true,phase: 5},
+      {path: "0,5 10,5",pingpong: true,phase: 1},
+    ],
+    sweeps: [
+      {dir: "all",start: 10,every: 15,warn: 4,gaps: [[1,2,3,4],[3,4,5,6],[4,5,6,7],[5,6,7,8]]},
+      {dir: "left",start: 18,every: 15,warn: 4,gaps: [[1,2,3],[0,1,2],[1,2,3],[0,1,2]]},
+    ],
+  },
+  {
+    id: "room-r6",
+    name: "Back to Back",
+    mode: "survival",
+    beat: 4, lives: 7, survive: 128,
+    map: [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+    ],
+    starts: ["1,2 2,2","8,2 9,2","1,4 2,4","8,4 9,4"],
+    sentries: [
+      {path: "0,3 10,3",pingpong: true,phase: 1},
+      {path: "0,0 10,0",pingpong: true,phase: 10},
+    ],
+    sweeps: [
+      {dir: "antidiag",start: 10,every: 16,warn: 4,gaps: [[7,8,9],[4,5,6],[4,5,6],[6,7,8]]},
+      {dir: "up",start: 18,every: 15,warn: 4,gaps: [[2,3,4],[0,1,2],[0,1,2],[2,3,4]]},
+    ],
+  },
+  {
+    id: "room-r7",
+    name: "Crossfire Club",
+    mode: "survival",
+    beat: 4, lives: 7, survive: 136,
+    map: [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+    ],
+    starts: ["1,2 2,2","8,2 9,2","1,4 2,4","8,4 9,4"],
+    sentries: [
+      {path: "5,3 10,3 10,5 5,5",phase: 1},
+      {path: "0,0 10,0",pingpong: true,phase: 5},
+    ],
+    sweeps: [
+      {dir: "diag",start: 10,every: 16,warn: 4,gaps: [[8,9,10],[11,12,13],[9,10,11],[12,13,14]]},
+      {dir: "left",start: 18,every: 14,warn: 4,gaps: [[3,4,5],[1,2,3],[1,2,3],[1,2,3]]},
+    ],
+  },
+  {
+    id: "room-r8",
+    name: "Pressure",
+    mode: "survival",
+    beat: 4, lives: 7, survive: 144,
+    map: [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+    ],
+    starts: ["1,2 2,2","8,2 9,2","1,4 2,4","8,4 9,4"],
+    sentries: [
+      {path: "3,0 3,6",pingpong: true,phase: 5},
+      {path: "6,1 10,1 10,4 6,4",phase: 6},
+    ],
+    sweeps: [
+      {dir: "all",start: 10,every: 13,warn: 4,gaps: [[7,8,9,10],[4,5,6,7],[2,3,4,5],[3,4,5,6]]},
+      {dir: "right",start: 18,every: 14,warn: 4,gaps: [[3,4,5],[3,4,5],[1,2,3],[2,3,4]]},
+    ],
+  },
+  {
+    id: "room-r9",
+    name: "Inferno",
+    mode: "survival",
+    beat: 4, lives: 8, survive: 152,
+    map: [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+    ],
+    starts: ["1,2 2,2","8,2 9,2","1,4 2,4","8,4 9,4"],
+    sentries: [
+      {path: "10,0 10,6",pingpong: true,phase: 13},
+      {path: "3,1 6,1 6,4 3,4",phase: 8},
+      {path: "1,3 4,3 4,5 1,5",phase: 3},
+    ],
+    sweeps: [
+      {dir: "all",start: 10,every: 13,warn: 4,gaps: [[4,5,6,7],[6,7,8,9],[5,6,7,8],[5,6,7,8]]},
+      {dir: "right",start: 18,every: 13,warn: 4,gaps: [[0,1,2],[1,2,3],[0,1,2],[2,3,4]]},
+    ],
+  },
+  {
+    id: "room-r10",
+    name: "Final Stand",
+    mode: "survival",
+    beat: 4, lives: 8, survive: 160,
+    map: [
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+      "...........",
+    ],
+    starts: ["1,2 2,2","8,2 9,2","1,4 2,4","8,4 9,4"],
+    sentries: [
+      {path: "0,6 10,6",pingpong: true,phase: 13},
+      {path: "4,0 4,6",pingpong: true,phase: 10},
+      {path: "7,0 7,6",pingpong: true,phase: 8},
+    ],
+    sweeps: [
+      {dir: "all",start: 10,every: 12,warn: 4,gaps: [[3,4,5,6],[4,5,6,7],[6,7,8,9],[7,8,9,10]]},
+      {dir: "right",start: 18,every: 13,warn: 4,gaps: [[2,3,4],[1,2,3],[0,1,2],[1,2,3]]},
+    ],
+  },
+];

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// LEVEL GENERATOR — builds the 20 levels of a mode with a smooth difficulty curve.
+// LEVEL GENERATOR — builds the 30 levels of a mode with a smooth difficulty curve.
 //
 //   npm run gen-levels                 all five modes
 //   npm run gen-levels survival waves  just these
@@ -12,16 +12,26 @@
 //
 // It is seeded, so the same recipes give the same levels. Change a recipe or a seed and
 // re-run; edit the output by hand only for names and hints.
+//
+// Levels 1-20 were the whole game first; 21-30 are a harder tail added later. The rules have
+// changed since the first 20 were made, so re-running their recipes would no longer give the
+// same levels; to keep everyone's progress, a run keeps the first 20 of a mode's file as they
+// are and only builds the tail, continuing the curve from level 20: a second sweep, faster
+// repeats, narrower gaps, more lights. FRESH=1 rebuilds all 30 from the recipes.
 // ---------------------------------------------------------------------------
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import type { LevelDef, Mode, SentryDef, SweepDef } from "../src/core/types";
 import { parseLevel } from "../src/levels/parse";
 import { lethalAt } from "../src/game/hazards";
 import { encodeProof, replay, solve } from "../src/game/solver";
 import { advance, newRun, press } from "../src/game/rules";
 
-const COUNT = 20;
+const COUNT = 30;
+/** the first levels, whose recipes and curve are fixed: slot BASE-1 is where they end */
+const BASE = 20;
 const CANDIDATES = Number(process.env.CANDIDATES || 8);
+/** rebuild every level, the first 20 too (changes them, and so players' progress) */
+const FRESH = !!process.env.FRESH;
 
 // ---- seeded randomness --------------------------------------------------------------------
 function rngOf(seed: number){
@@ -40,9 +50,9 @@ type Rng = ReturnType<typeof rngOf>;
 interface Board { w: number; h: number; ax: number; ay: number; marks: Map<string, string> }
 const k = (x: number, y: number) => `${x},${y}`;
 
-/** board size grows from 6x4 to 11x7 across the 20 slots */
+/** board size grows from 6x4 to 11x7 across the first 20 slots, and stays at most that */
 function boardFor(i: number, rng: Rng, minW = 6, minH = 4): { w: number; h: number } {
-  const t = i / (COUNT - 1);
+  const t = i / (BASE - 1);
   const w = Math.min(11, Math.max(minW, Math.round(6 + 5 * t) + rng.int(-1, 0)));
   const h = Math.min(7, Math.max(minH, Math.round(4 + 3 * t) + rng.int(-1, 0)));
   return { w, h };
@@ -111,7 +121,9 @@ function sweep(bd: Board, rng: Rng, dir: SweepDef["dir"], o: { start: number; ev
 }
 
 // ---- the recipes: what each slot of each mode may contain ----------------------------------
-// t runs 0..1 over the 20 slots. Each hazard type arrives alone, slowly, before it is mixed.
+// t runs 0..1 over the first 20 slots. Each hazard type arrives alone, slowly, before it is
+// mixed. Anything that only the tail (slot >= BASE) uses draws its randomness after the rest,
+// so the first 20 slots draw exactly what they always did.
 type Recipe = (i: number, rng: Rng) => LevelDef | null;
 
 function hazardsFor(i: number, bd: Board, rng: Rng, d: LevelDef, plan: { sentryFrom: number; sweepFrom: number }){
@@ -124,9 +136,14 @@ function hazardsFor(i: number, bd: Board, rng: Rng, d: LevelDef, plan: { sentryF
   }
   if (w >= 0) {
     const dir = rng.pick(w < 2 ? ["diag", "antidiag"] as const : ["diag", "antidiag", "down", "right"] as const);
-    sweeps.push(sweep(bd, rng, dir, { start: 5, every: w < 2 ? 12 : 10, warn: w < 2 ? 4 : 3, gap: w < 2 ? 4 : 3 }));
+    sweeps.push(sweep(bd, rng, dir, { start: 5, every: w < 2 ? 12 : i >= BASE + 4 ? 9 : 10, warn: w < 2 ? 4 : 3, gap: w < 2 ? 4 : 3 }));
     if (w < 2) sentries.splice(0);                         // a new hazard is met on its own first
     else if (sentries.length > 2) sentries.splice(2);
+    // the tail: a second front crossing the first, then faster, with narrower gaps
+    if (i >= BASE + 2) {
+      const late = i >= BASE + 6;
+      sweeps.push(sweep(bd, rng, rng.pick(["down", "up", "left", "right"] as const), { start: 9, every: late ? 8 : 10, warn: 3, gap: late ? 2 : 3 }));
+    }
   }
   if (sentries.length) d.sentries = sentries;
   if (sweeps.length) d.sweeps = sweeps;
@@ -147,7 +164,7 @@ const RECIPES: Record<Mode, Recipe> = {
   },
   collect: (i, rng) => {
     const bd = placeBoots(boardFor(i, rng), rng, "any");
-    const n = 2 + Math.floor(i / 4);
+    const n = Math.min(7, 2 + Math.floor(i / 4));         // 7 by level 20; the tail adds hazards instead
     for (let j = 0; j < n; j++) { const p = freeTile(bd, rng, 2, 2); if (!p) return null; bd.marks.set(k(p[0], p[1]), "o"); }
     const d: LevelDef = { id: "", name: "", mode: "collect", map: [] };
     hazardsFor(i, bd, rng, d, { sentryFrom: 3, sweepFrom: 14 });
@@ -156,7 +173,7 @@ const RECIPES: Record<Mode, Recipe> = {
   },
   sequence: (i, rng) => {
     const bd = placeBoots(boardFor(i, rng), rng, "any");
-    const n = 2 + Math.floor(i / 4);
+    const n = Math.min(7, 2 + Math.floor(i / 4));
     for (let j = 1; j <= n; j++) { const p = freeTile(bd, rng, 2, 2); if (!p) return null; bd.marks.set(k(p[0], p[1]), String(j)); }
     const d: LevelDef = { id: "", name: "", mode: "sequence", map: [] };
     hazardsFor(i, bd, rng, d, { sentryFrom: 3, sweepFrom: 14 });
@@ -165,7 +182,7 @@ const RECIPES: Record<Mode, Recipe> = {
   },
   survival: (i, rng) => {
     const bd = placeBoots(boardFor(i, rng, 7, 5), rng, "middle");
-    const d: LevelDef = { id: "", name: "", mode: "survival", map: [], survive: Math.round(14 + 26 * i / (COUNT - 1)) };
+    const d: LevelDef = { id: "", name: "", mode: "survival", map: [], survive: Math.round(14 + 26 * i / (BASE - 1)) };
     const sentries: SentryDef[] = [], sweeps: SweepDef[] = [];
     if (i < 4) {                                           // sentries only, slow, crossing where you stand
       sentries.push({ path: `0,${bd.ay} ${bd.w - 1},${bd.ay}`, phase: rng.int(0, 2 * bd.w) });
@@ -183,9 +200,11 @@ const RECIPES: Record<Mode, Recipe> = {
       if (i >= 14) sweeps.push(sweep(bd, rng, rng.pick(["down", "right"] as const), { start: 8, every: 9, warn: 3, gap: 3 }));
       d.beat = 4;
     } else {                                               // everything
-      sweeps.push(sweep(bd, rng, rng.pick(["diag", "antidiag", "all"] as const), { start: 4, every: 8, warn: 3, gap: 3 }));
-      sweeps.push(sweep(bd, rng, rng.pick(["down", "right", "up", "left"] as const), { start: 8, every: 8, warn: 3, gap: 2 }));
+      const late = i >= BASE + 5;                          // the tail's second half: faster, tighter
+      sweeps.push(sweep(bd, rng, rng.pick(["diag", "antidiag", "all"] as const), { start: 4, every: late ? 7 : 8, warn: 3, gap: late ? 2 : 3 }));
+      sweeps.push(sweep(bd, rng, rng.pick(["down", "right", "up", "left"] as const), { start: 8, every: late ? 7 : 8, warn: 3, gap: 2 }));
       sentries.push(sentry(bd, rng, rng.pick(["line", "loop"] as const)));
+      if (i >= BASE + 2) sentries.push(sentry(bd, rng, rng.pick(["line", "loop"] as const)));
       d.beat = 4;
     }
     if (sentries.length) d.sentries = sentries;
@@ -194,7 +213,7 @@ const RECIPES: Record<Mode, Recipe> = {
     return d;
   },
   waves: (i, rng) => {
-    const t = i / (COUNT - 1);
+    const t = i / (BASE - 1);
     const b = { w: Math.min(11, 7 + Math.round(4 * t)), h: Math.min(7, 5 + Math.round(2 * t)) };
     const bd = placeBoots(b, rng, "middle");
     bd.ay = b.h - 2;
@@ -209,6 +228,8 @@ const RECIPES: Record<Mode, Recipe> = {
     }
     const d: LevelDef = { id: "", name: "", mode: "waves", map: mapOf(bd), need: 3 + Math.floor(i / 4), sweeps: [sw], drops, beat: i < 6 ? 5 : 4 };
     if (i >= 14) { const y = rng.int(0, 1); d.sentries = [{ path: `0,${y} ${b.w - 1},${y}`, phase: rng.int(0, 8) }]; }
+    // the tail: a second sentry down a column, and the wave's warning shortens
+    if (i >= BASE + 2) { const x = rng.int(1, b.w - 2); d.sentries!.push({ path: `${x},0 ${x},${b.h - 1}`, pingpong: true, phase: rng.int(0, 8) }); }
     return d;
   },
 };
@@ -256,19 +277,24 @@ function judge(def: LevelDef, i: number): Judged | null {
 const NAMES: Record<Mode, string[]> = {
   destination: ["First Steps", "Side Step", "Into the Corner", "Patrol", "Crosswalk", "Night Shift", "Two Step", "Double Guard",
     "Back and Forth", "Checkpoint", "Box Step", "Ring Road", "Gridlock", "Waterfall", "Undercurrent", "Downpour",
-    "Floodlight", "Last Dance", "Stage Dive", "Encore"],
+    "Floodlight", "Last Dance", "Stage Dive", "Encore",
+    "Rush Hour", "Crossroads", "Night Train", "Switchback", "Spiral", "Labyrinth", "Overpass", "Long Way Home", "Gauntlet", "Summit"],
   collect: ["Pick Up", "Pair of Lights", "Scatter", "Watchman", "Lantern Walk", "Fireflies", "Spotlights", "Night Market",
     "Glow Sticks", "Two Patrols", "Neon Garden", "Light Show", "Laser Grid", "Strobe", "Rain Lights", "Sweep Up",
-    "Afterglow", "Full House", "Blackout", "Grand Finale"],
+    "Afterglow", "Full House", "Blackout", "Grand Finale",
+    "Starfall", "Lightning Bugs", "Constellation", "Chandelier", "Sparklers", "Neon Rain", "Supernova", "Aurora", "Prism", "Galaxy"],
   sequence: ["One Two", "Count Up", "Zig Zag", "Watch the Order", "Steady Count", "Choreography", "Step Pattern", "Routine",
     "Counterpoint", "Call and Response", "Combination", "Rehearsal", "Syncopation", "Cascade", "Off Beat", "Rondo",
-    "Crescendo", "Polyrhythm", "Showcase", "Curtain Call"],
+    "Crescendo", "Polyrhythm", "Showcase", "Curtain Call",
+    "Fugue", "Tango", "Bolero", "Waltz Time", "Quickstep", "Cha-Cha", "Paso Doble", "Breakdown", "Grand Jeté", "Last Bow"],
   survival: ["Hold On", "Keep Moving", "Crossfire", "Night Watch", "Pulse", "Heartbeat", "Breathe", "Bassline",
     "Flicker", "Strobe Guard", "Drop", "Overdrive", "Waterfall", "Riptide", "Two Fronts", "Maelstrom",
-    "Storm", "Tempest", "Hurricane", "Eye of the Storm"],
+    "Storm", "Tempest", "Hurricane", "Eye of the Storm",
+    "Cyclone", "Whirlwind", "Thunder", "Avalanche", "Monsoon", "Typhoon", "Wildfire", "Earthquake", "Meltdown", "Last Stand"],
   waves: ["First Wave", "Tide Pool", "Shoreline", "Low Tide", "Ripple", "Breakers", "Swell", "Surf",
     "Crosscurrent", "Undertow", "Rip Current", "High Tide", "Rogue Wave", "Surge", "Whitecaps", "Squall",
-    "Tsunami", "Deep Water", "Perfect Storm", "Ocean"],
+    "Tsunami", "Deep Water", "Perfect Storm", "Ocean",
+    "Spring Tide", "Backwash", "Breakwater", "Storm Surge", "King Tide", "Monster Wave", "Groundswell", "Big Wave", "Abyss", "Seven Seas"],
 };
 
 /** a tip on the first level of a mode, and wherever something appears for the first time */
@@ -295,44 +321,66 @@ function hints(mode: Mode, picked: Judged[]): (string | undefined)[] {
 const PREFIX: Record<Mode, string> = { destination: "d", collect: "c", sequence: "s", survival: "r", waves: "w" };
 const SEED: Record<Mode, number> = { destination: 101, collect: 202, sequence: 303, survival: 404, waves: 505 };
 
-function generate(mode: Mode): Judged[] {
-  const rng = rngOf(SEED[mode]);
+/**
+ * The first BASE levels as the mode's file has them, with the difficulty each was given when
+ * it was made (from its comment), for the curve to go on from. They aren't judged again: the
+ * rules changed since, and they are kept whatever today's judge would say.
+ */
+async function kept(mode: Mode): Promise<Judged[]> {
+  const defs: LevelDef[] = (await import(`../src/levels/${mode}.ts`))[mode.toUpperCase()];
+  if (defs.length < BASE) throw new Error(`${mode}: the file has ${defs.length} levels, not ${BASE}; run with FRESH=1`);
+  const scores = [...readFileSync(`src/levels/${mode}.ts`, "utf8").matchAll(/\/\/ *(\d+)\. difficulty (\d+)/g)]
+    .reduce((m, x) => m.set(Number(x[1]), Number(x[2])), new Map<number, number>());
+  return defs.slice(0, BASE).map((def, i) => ({ def, score: scores.get(i + 1) ?? 0, presses: 0, beats: 0, proof: def.proof || "", bumps: 0 }));
+}
+
+function generate(mode: Mode, keep: Judged[] = []): Judged[] {
+  const rng = rngOf(SEED[mode] + (keep.length ? 7 : 0));
   const pools: Judged[][] = [];
-  for (let i = 0; i < COUNT; i++) {
+  for (let i = keep.length; i < COUNT; i++) {
     const pool: Judged[] = [];
-    for (let tries = 0; pool.length < CANDIDATES && tries < CANDIDATES * 12; tries++) {
+    // the tail's levels are slow to solve: fewer candidates each
+    const want = i >= BASE ? Math.max(3, CANDIDATES >> 1) : CANDIDATES;
+    for (let tries = 0; pool.length < want && tries < want * 12; tries++) {
       const d = RECIPES[mode](i, rng);
       const j = d && judge(d, i);
       if (j) pool.push(j);
     }
     if (!pool.length) throw new Error(`${mode} slot ${i + 1}: no fair, solvable candidate`);
-    pools.push(pool.sort((a, b) => a.score - b.score));
+    pools[i] = pool.sort((a, b) => a.score - b.score);
     process.stdout.write(`${mode} ${i + 1}/${COUNT}: ${pool.length} candidates, scores ${pool[0].score}..${pool[pool.length - 1].score}\n`);
   }
-  // a gently rising curve from the easiest first level to a hard-but-fair last one
-  const lo = pools[0][0].score;
-  const last = pools[COUNT - 1];
-  const hi = last[Math.floor(last.length * 0.6)].score;
-  const picked: Judged[] = [];
-  let prev = -Infinity;
-  for (let i = 0; i < COUNT; i++) {
-    const target = lo + (hi - lo) * Math.pow(i / (COUNT - 1), 1.35);
-    const ok = pools[i].filter(c => c.score >= prev);
-    const from = ok.length ? ok : pools[i];
-    const best = from.reduce((a, b) => Math.abs(b.score - target) < Math.abs(a.score - target) ? b : a);
-    picked.push(best); prev = best.score;
-  }
-  return picked;
+  // a gently rising curve from the easiest first level to a hard-but-fair level 20, exactly as
+  // when there were 20 levels; then on from level 20 to the hardest fair tail level
+  const picked: Judged[] = [...keep];
+  let prev = keep.length ? keep[keep.length - 1].score : -Infinity;
+  const follow = (from: number, to: number, lo: number, hi: number, bend: number) => {
+    for (let i = from; i <= to; i++) {
+      const target = lo + (hi - lo) * Math.pow((i - from + (from ? 1 : 0)) / (to - from + (from ? 1 : 0)), bend);
+      const ok = pools[i].filter(c => c.score >= prev);
+      const pool = ok.length ? ok : pools[i];
+      const best = pool.reduce((a, b) => Math.abs(b.score - target) < Math.abs(a.score - target) ? b : a);
+      picked.push(best); prev = best.score;
+    }
+  };
+  const at60 = (p: Judged[]) => p[Math.floor(p.length * 0.6)].score;
+  if (!keep.length) follow(0, BASE - 1, pools[0][0].score, at60(pools[BASE - 1]), 1.35);
+  if (COUNT > BASE) follow(BASE, COUNT - 1, prev, Math.max(prev + 1, at60(pools[COUNT - 1])), 1.1);
+  // the tail's pools are small, so its picks can jump about: put them in order of difficulty,
+  // so every level is harder than the one before
+  const tail = picked.splice(BASE).sort((a, b) => a.score - b.score);
+  return [...picked, ...tail];
 }
 
-function write(mode: Mode, picked: Judged[]){
+function write(mode: Mode, picked: Judged[], keep: number){
   const lines: string[] = [];
   const tips = hints(mode, picked);
   picked.forEach((j, i) => {
+    if (i < keep) return;                                  // kept as they are in the file
     const d = j.def;
     d.id = PREFIX[mode] + (i + 1);
     d.name = NAMES[mode][i];
-    const hint = tips[i];
+    const hint = keep ? undefined : tips[i];             // the tail brings nothing new to explain
     const o: Record<string, unknown> = { id: d.id, name: d.name, mode: d.mode };
     if (d.survive) o.survive = d.survive;
     if (d.need) o.need = d.need;
@@ -345,6 +393,14 @@ function write(mode: Mode, picked: Judged[]){
     o.proof = j.proof;
     lines.push(`  // ${String(i + 1).padStart(2)}. difficulty ${j.score}: ${j.presses} presses, ${j.beats.toFixed(0)} beats\n  ${tsValue(o, 2)},`);
   });
+  if (keep) {
+    // the kept levels stay exactly as written (names and tips edited by hand included)
+    const file = readFileSync(`src/levels/${mode}.ts`, "utf8");
+    const cut = file.search(new RegExp(`\\n  // ${keep + 1}\\. `));
+    const head = cut >= 0 ? file.slice(0, cut) : file.slice(0, file.lastIndexOf("\n];"));
+    writeFileSync(`src/levels/${mode}.ts`, `${head}\n${lines.join("\n")}\n];\n`);
+    return;
+  }
   const title = mode[0].toUpperCase() + mode.slice(1);
   const src = `import type { LevelDef } from "../core/types";
 
@@ -373,4 +429,7 @@ function tsValue(v: unknown, ind: number, top = true): string {
 }
 
 const modes = (process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(RECIPES)) as Mode[];
-for (const m of modes) write(m, generate(m));
+for (const m of modes) {
+  const keep = FRESH ? [] : await kept(m);
+  write(m, generate(m, keep), keep.length);
+}
