@@ -90,12 +90,16 @@ export function startEndlessRun(again = false): boolean {
   save.endlessDay = day; save.endlessToday = 0; writeSave();
   startLevel(endlessLevel(seedOf(day)));
   startEndless(S.run!, seedOf(day));
+  endlessKept = false;
   return true;
 }
 export const isEndless = (): boolean => !!S.def?.endless;
+/** the current Endless run's score is kept already: a run is scored once, when it ends */
+let endlessKept = true;
 /** an Endless run that ends any way (a hit, leaving) keeps today's score and may set the best */
 function keepEndlessScore(){
-  if (!isEndless()) return;
+  if (!isEndless() || endlessKept) return;
+  endlessKept = true;
   save.endlessToday = Math.max(save.endlessToday || 0, E.coins);
   if (E.coins > (save.endlessBest || 0)) save.endlessBest = E.coins;
   writeSave();
