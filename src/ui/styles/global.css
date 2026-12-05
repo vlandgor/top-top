@@ -606,3 +606,46 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .hwleft{overflow-y:auto;overscroll-behavior:contain}
 /* pill buttons with a long label grow instead of cutting it */
 .fpill.big{height:auto;min-height:32px;padding-top:6px;padding-bottom:6px;line-height:1.2}
+
+/* ---- the event sandbox (dev builds): settings on the left, the live board on the right ---- */
+#sSbx{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:clamp(4px,1.5vh,8px);text-align:left;overflow:hidden;--dimmer:#5f716e}
+#sSbx .hwtop h2{font-size:16px;font-weight:800}
+#sbxClock{font-variant-numeric:tabular-nums;transition:color .1s}
+#sbxClock.hit{color:var(--red)}
+.sbxbtn{background:none;border:1px solid var(--line);border-radius:999px;color:var(--txt);font:inherit;font-size:12px;font-weight:700;padding:5px 12px;cursor:pointer}
+.sbxbody{grid-template-columns:44% 1fr}
+.sbxpanel{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:10px;scrollbar-width:none}
+.sbxrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.sbxp{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--dim)}
+.sbxp span{flex:1;min-width:0}
+.sbxp b{min-width:30px;text-align:center;color:var(--txt);font-variant-numeric:tabular-nums}
+.sbxp button{width:26px;height:26px;border-radius:8px;border:1px solid var(--line);background:#0b1416;color:var(--txt);font:inherit;font-size:15px;line-height:1;cursor:pointer;padding:0}
+.sbxp button:active{background:#13242a}
+.sbxgod{margin-left:auto;background:none;border:1px solid var(--line);border-radius:999px;color:var(--dim);font:inherit;font-size:11.5px;font-weight:700;padding:5px 10px;cursor:pointer}
+.sbxgod.on{color:var(--teal);border-color:color-mix(in srgb,var(--teal) 50%,transparent)}
+.sbxlayers{display:flex;flex-wrap:wrap;gap:5px}
+.sbxchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 8px;font-size:11.5px;font-weight:700;color:var(--dim);cursor:pointer}
+.sbxchip.sel{color:var(--txt);border-color:color-mix(in srgb,var(--teal) 55%,transparent)}
+.sbxchip i{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 6px var(--red)}
+.sbxchip.off i{background:#2a3a3d;box-shadow:none}
+.sbxchip.off{text-decoration:line-through;opacity:.7}
+.sbxchip em{font-style:normal;color:var(--dimmer);padding:0 3px;font-size:13px}
+.sbxchip.add{padding:4px 10px;color:var(--teal)}
+.sbxhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.sbxhead b{font-size:15px;font-weight:850}
+.sbxhead small{color:var(--dim);font-size:11.5px;flex-basis:100%;order:3}
+.sbxrate{margin-left:auto;display:flex;gap:4px}
+.sbxrate button{background:none;border:1px solid var(--line);border-radius:999px;color:var(--dim);font:inherit;font-size:11px;font-weight:700;padding:3px 9px;cursor:pointer}
+.sbxrate .on.r-keep{color:#031412;background:var(--teal);border-color:var(--teal)}
+.sbxrate .on.r-maybe{color:#1a1200;background:var(--gold,#ffc94a);border-color:var(--gold,#ffc94a)}
+.sbxrate .on.r-drop{color:#fff;background:var(--red);border-color:var(--red)}
+.sbxparams{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px}
+.sbxcat{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.sbxcat button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;background:#0a1214;border:1px solid var(--line);border-left:3px solid var(--line);
+  border-radius:8px;padding:5px 8px;color:var(--txt);font:inherit;cursor:pointer}
+.sbxcat button b{font-size:12px}
+.sbxcat button small{font-size:10px;color:var(--dim);line-height:1.25}
+.sbxcat button.r-keep{border-left-color:var(--teal)}
+.sbxcat button.r-maybe{border-left-color:var(--gold,#ffc94a)}
+.sbxcat button.r-drop{border-left-color:var(--red);opacity:.55}
+#sbxCv{flex:1 1 0;width:0;min-width:0;height:100%}

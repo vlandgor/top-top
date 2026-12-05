@@ -42,6 +42,24 @@ them, so whatever the solver proves, a player can do.
   glows for `warn` beats, then is lethal for `lethal` beats (default 1). Sweeps can repeat,
   and leave **gaps** (safe columns, rows or diagonal channels) that can change every pass.
 
+### Event sandbox (dev builds)
+
+Settings → **Developer** → **Event sandbox** (`src/ui/sandbox.ts`): a live board for trying grid
+events before they go into levels. Pick an event from the catalogue, change its settings with
+steppers and watch it, or walk in it, at once. Events stack as layers, each can be switched off,
+and the board's size and speed can change. **God mode** counts hits instead of starting over.
+Each kind can be rated **Keep / Maybe / Drop**, and **Export** copies the setup and the ratings
+as JSON, in the same shape a level writes its events. The setup is kept between visits.
+
+The catalogue: the waves (down, up, left, right), the waterfalls, the pulse, and new shapes:
+**Ripple** (square rings out from a centre), **Closing walls** (rings in from the edges),
+**Diamond**, **Cross** and **X** (growing along their arms), **Spiral** (one tile after another,
+round and in), **Beam** (a wedge turning round a centre, whose hub is safe), **Checker**,
+**Stripes** and **Bars** (every few columns / rows, moving over each pass), **Rain** (random
+tiles) and **Bombs** (random 3×3 blasts); sentries on a row, a column, a loop or a diagonal, and
+the **Snake**, a sentry with a deadly tail. They are all part of the real hazard rules
+(`game/hazards.ts`), so levels and the solver can use them as they are.
+
 ## Modes
 
 | Mode | Accent | Goal |

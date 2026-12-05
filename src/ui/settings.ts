@@ -8,6 +8,7 @@ import { resetSave, writeSave } from "../storage/save";
 import { canUnlock, setUnlockAll, unlockAll } from "../storage/wallet";
 import { $ } from "./menus";
 import { openHowTo } from "./howto";
+import { openSandbox } from "./sandbox";
 import { A, connect, onAccount } from "../net/account";
 import { openNamePanel } from "./name";
 import { deviceLang, lang, langName, LANGS, langSetting, setLang, t, type LangId } from "../i18n";
@@ -18,8 +19,8 @@ import { deviceLang, lang, langName, LANGS, langSetting, setLang, t, type LangId
 // settings go into the section they belong to, or a new section in SECTIONS.
 // ---------------------------------------------------------------------------
 
-type SectionId = "account" | "sound" | "language" | "controls" | "help" | "save" | "about";
-interface Section { id: SectionId; name: () => string; /** a short value shown in the list */ peek: () => string; body: () => string }
+type SectionId = "account" | "sound" | "language" | "controls" | "help" | "save" | "dev" | "about";
+interface Section { id: SectionId; name: () => string; /** a short value shown in the list */ peek: () => string; body: () => string; /** shown only when this says so */ when?: () => boolean }
 
 const CHEVRON = `<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 5l5 5-5 5"/></svg>`;
 const CHECK = `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>`;
@@ -85,9 +86,14 @@ const SECTIONS: Section[] = [
   {
     id: "save", name: () => t("set.save"), peek: pct,
     body: () => row(t("set.progress"), t("set.progressSub", { a: cleared(), b: LEVELS.length }), `<span class="send">${pct()}</span>`)
-      + (canUnlock() ? row(t("set.unlockAll"), t("set.unlockAllSub"), sw("optAll", unlockAll()), "dev") : "")
       + row(t("set.reset"), resetState === "armed" ? t("set.resetArm") : resetState === "done" ? t("set.resetDone") : t(canUnlock() ? "set.resetSubDev" : "set.resetSub"),
         `<span class="send">${CHEVRON}</span>`, "link danger" + (resetState === "armed" ? " arm" : ""), "setReset"),
+  },
+  {
+    // dev builds only: tools for making the game
+    id: "dev", name: () => t("set.dev"), peek: () => unlockAll() ? t("set.on") : "", when: canUnlock,
+    body: () => row(t("set.sandbox"), t("set.sandboxSub"), `<span class="send">${CHEVRON}</span>`, "link", "setSandbox")
+      + row(t("set.unlockAll"), t("set.unlockAllSub"), sw("optAll", unlockAll())),
   },
   {
     id: "about", name: () => t("set.about"), peek: version,
@@ -116,7 +122,7 @@ onAccount(() => { if (document.getElementById("setNav")?.offsetParent) render();
 
 function render(){
   const nav = $("setNav"); nav.innerHTML = "";
-  for (const s of SECTIONS) {
+  for (const s of SECTIONS.filter(s => !s.when || s.when())) {
     const b = document.createElement("button");
     b.className = "ssec" + (s.id === open ? " sel" : "");
     b.innerHTML = `${s.name()}<small>${s.peek()}</small>`;
@@ -134,6 +140,8 @@ function wire(){
   if (sfxSw) sfxSw.onclick = () => { setSound(!soundOn()); writeSave(); sfx("click"); render(); };
   const musicSw = document.getElementById("optMusic");
   if (musicSw) musicSw.onclick = () => { setMusic(!musicOn()); writeSave(); sfx("click"); render(); };
+  const sbx = document.getElementById("setSandbox");
+  if (sbx) sbx.onclick = () => { sfx("click"); openSandbox(); };
   const how = document.getElementById("setHow");
   if (how) how.onclick = () => { sfx("click"); openHowTo(); };
   const reset = document.getElementById("setReset");

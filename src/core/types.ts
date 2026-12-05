@@ -8,8 +8,22 @@ export type Boot = 0 | 1;
 
 export type Mode = "destination" | "collect" | "sequence" | "survival" | "waves";
 
-/** Which way a grid-wide sweep travels. "all" hits every tile at once. */
-export type SweepDir = "down" | "up" | "left" | "right" | "diag" | "antidiag" | "all";
+/**
+ * The shape of a grid-wide event, and which way it travels. "all" hits every tile at once.
+ * The rest (from the event sandbox) work the same way, a lane at a time:
+ *   ringOut / ringIn  square rings out from the centre, or in from the edges to it
+ *   diamond           diamond-shaped rings out from the centre
+ *   cross / xcross    a plus / an X growing out from the centre along its arms only
+ *   spiral            one tile at a time, in from the edge round to the centre
+ *   beam              a line from the centre turning like a clock hand (`size` steps a turn)
+ *   checker           every other tile at once, the other half on the next pass
+ *   stripes / bars    every `size`th column / row at once, moving one over each pass
+ *   rain              random tiles each pass (`density` of the board, from `seed`)
+ *   bombs             `size` random 3x3 blasts each pass (from `seed`)
+ */
+export type SweepDir = "down" | "up" | "left" | "right" | "diag" | "antidiag" | "all"
+  | "ringOut" | "ringIn" | "diamond" | "cross" | "xcross" | "spiral" | "beam"
+  | "checker" | "stripes" | "bars" | "rain" | "bombs";
 
 // ---- level definitions, as authored in src/levels/ --------------------------------------
 
@@ -20,6 +34,8 @@ export interface SentryDef {
   pingpong?: boolean;
   /** start this many beats into the path */
   phase?: number;
+  /** tiles long, like a snake: the head and the tiles it was on the last len-1 beats. default 1 */
+  len?: number;
 }
 
 export interface SweepDef {
@@ -44,6 +60,15 @@ export interface SweepDef {
   gaps?: number[] | number[][];
   /** the gaps move this many lanes each repeat */
   gapShift?: number;
+  /** the centre of rings, crosses and the beam; left out (-1), the middle of the board */
+  cx?: number;
+  cy?: number;
+  /** stripes / bars: every how many lanes; beam: steps in a turn; bombs: blasts a pass */
+  size?: number;
+  /** rain: the share of tiles hit each pass, 0..1 */
+  density?: number;
+  /** rain and bombs: which random pattern */
+  seed?: number;
 }
 
 export interface LevelDef {
@@ -102,7 +127,7 @@ export interface Item {
   from: number; until: number;
 }
 
-export interface Sentry { tiles: Vec[]; phase: number }
+export interface Sentry { tiles: Vec[]; phase: number; len: number }
 
 export interface Sweep extends Required<Omit<SweepDef, "gaps">> { gaps: number[][] }
 

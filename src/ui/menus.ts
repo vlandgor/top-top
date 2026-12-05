@@ -15,6 +15,7 @@ import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
+import { drawSandbox, initSandbox } from "./sandbox";
 import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
 import { canUnlock, coins, ownsMode, unlockMode } from "../storage/wallet";
 import { fitHud, fitText, initFit } from "./fit";
@@ -262,6 +263,7 @@ export function previewInto(id: string, p: { run: Run; t0: number }){
 export function drawPreviews(){
   drawMenu();
   drawHowTo();
+  drawSandbox();
   if (preview && screenOn("sModes")) previewInto("modePreview", preview);
   drawLobby();
 }
@@ -520,6 +522,7 @@ export function back(): boolean {
   if (screenOn("sModes")) { modesBack(); return true; }
   if (screenOn("sMenu") && tab !== "play") { goMenu(); return true; }
   if (screenOn("sHow")) { goMenu(tab); return true; }
+  if (screenOn("sSbx")) { goMenu("settings"); return true; }
   if (screenOn("sRoom")) { lobbyBack(); return true; }
   if (screenOn("sRoomOver")) { roomLevels(); return true; }
   if (screenOn("sEndless")) { goMenu(); return true; }
@@ -541,6 +544,8 @@ export function initMenus(){
   on("tFriends", () => goMenu("friends"));
   on("bMe", () => goMenu("boots"));
   initHowTo();
+  initSandbox();
+  on("sbxClose", () => goMenu("settings"));
   on("bHow", openHowTo);
   // How to play closes back to the tab it was opened from
   on("bHowOk", () => goMenu(tab));

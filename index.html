@@ -240,6 +240,23 @@
       </div>
     </section>
 
+    <!-- the event sandbox: dev builds only (Settings → Developer), src/ui/sandbox.ts -->
+    <section class="screen" id="sSbx">
+      <div class="hwtop">
+        <i class="mdot"></i><h2>Event sandbox</h2><span class="msub" id="sbxClock"></span>
+        <span class="grow"></span>
+        <button class="sbxbtn" id="sbxRestart">Restart</button>
+        <button class="sbxbtn" id="sbxExport">Export</button>
+        <button class="mhelp" id="sbxClose" aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
+      </div>
+      <div class="hwbody sbxbody">
+        <div class="sbxpanel" id="sbxPanel"></div>
+        <div class="hwstage" id="sbxStage">
+          <span class="hwpad l">L</span><canvas id="sbxCv"></canvas><span class="hwpad r">R</span>
+        </div>
+      </div>
+    </section>
+
     <section class="screen" id="sPause">
       <h2 id="pauseTitle" data-i18n="pause.title">Paused</h2>
       <div class="sub" id="pauseName"></div>

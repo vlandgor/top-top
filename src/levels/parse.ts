@@ -47,6 +47,10 @@ function sweepOf(d: SweepDef): Sweep {
     lethal: d.lethal ?? 1,
     gaps: !d.gaps?.length ? [] : Array.isArray(d.gaps[0]) ? d.gaps as number[][] : [d.gaps as number[]],
     gapShift: d.gapShift || 0,
+    cx: d.cx ?? -1, cy: d.cy ?? -1,
+    size: d.size || 0,
+    density: d.density ?? 0.25,
+    seed: d.seed || 1,
   };
 }
 
@@ -87,7 +91,7 @@ export function parseLevel(def: LevelDef): Level {
   const sentries: Sentry[] = (def.sentries || []).map((s, i) => {
     const tiles = sentryTiles(s.path, !!s.pingpong, `${where} sentry ${i}`);
     for (const t of tiles) if (t.x < 0 || t.y < 0 || t.x >= w || t.y >= h) throw new Error(`${where} sentry ${i}: leaves the board`);
-    return { tiles, phase: s.phase || 0 };
+    return { tiles, phase: s.phase || 0, len: Math.max(1, s.len || 1) };
   });
   const sweeps = (def.sweeps || []).map(sweepOf);
 
@@ -106,7 +110,7 @@ export function parseLevel(def: LevelDef): Level {
     const passes = Math.min(sw.count, 60);        // plenty: a level needs far fewer
     for (let c = 0; c < passes; c++) {
       for (const p of points(def.drops[c % def.drops.length], `${where} drops`)) {
-        const lane = laneOf(sw.dir, p.x, p.y, w, h);
+        const lane = laneOf(sw, p.x, p.y, w, h);
         const from = sweepHit(sw, c, lane) + sw.lethal;
         const until = c + 1 < sw.count ? sweepHit(sw, c + 1, lane) : Infinity;
         items.push({ x: p.x, y: p.y, order: 0, from, until });

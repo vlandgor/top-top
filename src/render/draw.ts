@@ -175,6 +175,11 @@ function drawSentries(lv: Level, beat: number, frac: number){
     if (next.x !== now.x || next.y !== now.y) {
       outline(next.x, next.y, rgba(C.hazard, 0.2 + 0.6 * frac), 2, 0.12, [L.s * 0.12, L.s * 0.08]);
     }
+    // a long sentry's tail: the tiles it was on, as deadly as its head, dimmer toward the end
+    for (let j = sn.len - 1; j >= 1; j--) {
+      const p = sentryAt(sn, beat - j);
+      panel(p.x, p.y, rgba(C.hazard, 0.95 - 0.35 * j / sn.len), L.s * 0.3, 0.1);
+    }
     const k = ease(frac / 0.18);                     // a quick slide in at the start of each beat
     const x = prev.x + (now.x - prev.x) * k, y = prev.y + (now.y - prev.y) * k;
     panel(x, y, C.hazard, L.s * 0.6, 0.08);
