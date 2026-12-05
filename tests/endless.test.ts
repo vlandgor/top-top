@@ -67,7 +67,7 @@ describe("endless coins", () => {
 
 describe("an endless run", () => {
   it("is free, banks coins as they come, and ends on a hit", () => {
-    resetSave(); leaveLevel();
+    leaveLevel(); resetSave();                         // end the last test's run first, or it lands in the fresh save
     let over = 0;
     S.onEndlessOver = () => over++;
     startEndlessRun();
@@ -100,7 +100,7 @@ describe("the daily run", () => {
   });
 
   it("can be played once a day: starting it uses the day up, even if the player leaves", () => {
-    resetSave(); leaveLevel();
+    leaveLevel(); resetSave();                         // end the last test's run first, or it lands in the fresh save
     at("2026-12-02T10:00:00");
     expect(endlessOpen()).toBe(true);
     expect(startEndlessRun()).toBe(true);
