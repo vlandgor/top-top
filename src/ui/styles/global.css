@@ -395,6 +395,8 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .stx b{display:block;font-size:14px;font-weight:650}
 .stx small{display:block;font-size:11px;color:var(--dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .srow.danger b{color:var(--red)}
+.srow.danger.arm{background:color-mix(in srgb,var(--red) 12%,transparent)}
+.srow.danger.arm small{color:var(--red)}
 .send{display:flex;flex:none;gap:4px;align-items:center;color:var(--dim);font-size:12.5px;font-variant-numeric:tabular-nums}
 /* a switch: a glowing teal knob when on */
 .sw{position:relative;flex:none;width:36px;height:20px;border-radius:10px;border:0;padding:0;background:#1b2a2e;cursor:pointer;transition:background .15s}

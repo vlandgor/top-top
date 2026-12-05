@@ -5,6 +5,7 @@ import { IS_DEV } from "../platform/dev";
 import { drawSkinStage } from "../render/draw";
 import { mySkin } from "../render/skins";
 import { resetSave, writeSave } from "../storage/save";
+import { canUnlock, setUnlockAll, unlockAll } from "../storage/wallet";
 import { $ } from "./menus";
 import { openHowTo } from "./howto";
 import { A, connect, onAccount } from "../net/account";
@@ -51,6 +52,9 @@ function accountBody(){
 }
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 let copied = false;
+/** Reset progress takes two taps, so it can't happen by accident: the first arms it */
+let resetState: "" | "armed" | "done" = "";
+let resetTimer = 0;
 
 const SECTIONS: Section[] = [
   {
@@ -81,7 +85,9 @@ const SECTIONS: Section[] = [
   {
     id: "save", name: () => t("set.save"), peek: pct,
     body: () => row(t("set.progress"), t("set.progressSub", { a: cleared(), b: LEVELS.length }), `<span class="send">${pct()}</span>`)
-      + row(t("set.reset"), t("set.resetSub"), `<span class="send">${CHEVRON}</span>`, "link danger", "setReset"),
+      + (canUnlock() ? row(t("set.unlockAll"), t("set.unlockAllSub"), sw("optAll", unlockAll()), "dev") : "")
+      + row(t("set.reset"), resetState === "armed" ? t("set.resetArm") : resetState === "done" ? t("set.resetDone") : t(canUnlock() ? "set.resetSubDev" : "set.resetSub"),
+        `<span class="send">${CHEVRON}</span>`, "link danger" + (resetState === "armed" ? " arm" : ""), "setReset"),
   },
   {
     id: "about", name: () => t("set.about"), peek: version,
@@ -101,7 +107,7 @@ export function onLanguage(fn: () => void){ onLang = fn; }
 /** opening the tab */
 export function enterSettings(){
   t0 = performance.now() / 1000;
-  copied = false;
+  copied = false; resetState = "";
   render();
 }
 
@@ -114,7 +120,7 @@ function render(){
     const b = document.createElement("button");
     b.className = "ssec" + (s.id === open ? " sel" : "");
     b.innerHTML = `${s.name()}<small>${s.peek()}</small>`;
-    b.onclick = () => { sfx("click"); open = s.id; render(); };
+    b.onclick = () => { sfx("click"); open = s.id; resetState = ""; render(); };
     nav.appendChild(b);
   }
   const sec = SECTIONS.find(s => s.id === open)!;
@@ -146,7 +152,21 @@ function wire(){
     const c = A.profile?.code; if (!c) return;
     navigator.clipboard?.writeText(c).then(() => { copied = true; render(); setTimeout(() => { copied = false; render(); }, 1500); }, () => {});
   };
-  if (reset) reset.onclick = () => { sfx("click"); if (confirm(t("set.resetAsk"))) { resetSave(); render(); } };
+  if (reset) reset.onclick = () => {
+    sfx("click"); clearTimeout(resetTimer);
+    if (resetState !== "armed") {
+      // armed for a few seconds; a second tap in that time resets
+      resetState = "armed"; render();
+      resetTimer = window.setTimeout(() => { resetState = ""; render(); }, 4000);
+      return;
+    }
+    resetSave(!canUnlock());
+    onLang();                                  // the menu's top line (coins, levels) changes too
+    resetState = "done"; render();
+    resetTimer = window.setTimeout(() => { resetState = ""; render(); }, 2500);
+  };
+  const all = document.getElementById("optAll");
+  if (all) all.onclick = () => { sfx("click"); setUnlockAll(!unlockAll()); onLang(); };
 }
 
 /** every frame while the tab is open: your boots walking in the Controls section */

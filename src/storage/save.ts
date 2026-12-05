@@ -31,6 +31,8 @@ export interface Save {
   /** Endless: the day of the last run (YYYY-MM-DD, the phone's own date), and what it earned */
   endlessDay?: string;
   endlessToday?: number;
+  /** dev builds: 1 = every level, mode and room open (storage/wallet.ts unlockAll); progress is untouched */
+  devAll?: number;
 }
 
 const SAVE_KEY = "topTop.v1";
@@ -41,14 +43,20 @@ function loadSave(): Save {
   catch { return {}; }                    // storage can be blocked or empty: play on without it
 }
 export function writeSave(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full or blocked */ } }
-export function resetSave(){
-  // settings (sound, language), the boots you wear and what was bought stay; progress goes
-  const { sfx, music, skin, lang, owned } = save;
+/**
+ * Back to a new player: levels, best times, attempts, coins, co-op bests and the lobby, today's
+ * Endless run. Settings (sound, language, the dev switch) and the boots you wear stay. Paid
+ * modes stay too, as they will be bought with real money, except where unlocking is free for
+ * now (the dev build: keepOwned false).
+ */
+export function resetSave(keepOwned = true){
+  const { sfx, music, skin, lang, owned, devAll } = save;
   for (const k of Object.keys(save) as (keyof Save)[]) delete save[k];
   if (sfx !== undefined) save.sfx = sfx;
   if (music !== undefined) save.music = music;
   if (skin !== undefined) save.skin = skin;
   if (lang !== undefined) save.lang = lang;
-  if (owned !== undefined) save.owned = owned;
+  if (devAll !== undefined) save.devAll = devAll;
+  if (keepOwned && owned !== undefined) save.owned = owned;
   writeSave();
 }

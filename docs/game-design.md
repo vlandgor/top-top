@@ -77,8 +77,8 @@ curve:
   `tools/hard-level.ts` (`npm run hard-level`) rather than the curve: 11×7, three sentries, a
   waterfall and a front from the first seconds. At a human pace (a press every 250 ms) it
   takes 111 presses and 44 s, 75 of them on one exact tick; it can't be won at a press every
-  375 ms, and even pressing every tick takes 16 s. For testing it is `free: true`, open without
-  clearing the levels before it (take that out before release).
+  375 ms, and even pressing every tick takes 16 s. To try it without clearing 1–29, use
+  Settings → Your save → Unlock everything in the dev build.
 
 Levels 1–20 came first, and the rules changed after they were made, so their recipes no
 longer give the same levels. To keep everyone's progress, the generator keeps a mode's first
@@ -386,8 +386,15 @@ co-op wins. **Where they go:** co-op, where every attempt costs each person the 
 - A locked mode shows *Unlock* in gold on the Play tab and a gold lock in the modes list; its
   levels screen explains the mode and has the Unlock button.
 - **Until in-app purchases** Unlock is a placeholder: free in the dev build (Top Top Dev and
-  `npm run dev`), *coming soon* everywhere else. What was unlocked survives Reset progress.
+  `npm run dev`), *coming soon* everywhere else. What was bought survives Reset progress (in the dev build it doesn't).
 - Solo levels still open in order (clearing one opens the next).
+- **Dev build: Settings → Your save → Unlock everything.** A switch that opens every mode, level and
+  room. It only changes what is open, never the save: switched off, the real progress shows again
+  (anything cleared meanwhile still counts). Not shown outside the dev build and `npm run dev`.
+- **Reset progress** takes two taps (the first arms it for 4 s) and clears levels, best times,
+  attempts, coins (back to 100), co-op bests, the lobby and today's Endless run. Settings, the
+  boots you wear and the Unlock everything switch stay; bought modes stay too, except in the dev
+  build, where unlocking is free and the reset clears them.
 
 ### Coins
 

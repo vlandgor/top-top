@@ -485,14 +485,13 @@ export const DESTINATION: LevelDef[] = [
   },
   // 30. the boss level, made by hand with tools/hard-level.ts (seed 5521), not by the curve:
   //     111 presses, 44 s at a human pace (a press every 250 ms); no win at a press every 375 ms;
-  //     75 presses on the winning route must land on one exact tick. Open from the start for testing
-  //     (free: true; take it out before release). Re-running gen-levels would replace this level.
+  //     75 presses on the winning route must land on one exact tick. Re-running gen-levels would
+  //     replace this level.
   {
     id: "d30",
     name: "Summit",
     mode: "destination",
     beat: 4,
-    free: true,
     map: [
       "..........G",
       "...........",
