@@ -73,6 +73,12 @@ curve:
 - **Levels 21–30, every mode:** a harder tail. A second front crosses the first sweep from
   level 23, repeats come faster and gaps narrow from 27; Survival and Waves get a second sentry.
   Lights stay at 7 at most: the difficulty is in the hazards.
+- **Destination 30, *Summit*: a boss level** (a test of how hard a level can get), found by
+  `tools/hard-level.ts` (`npm run hard-level`) rather than the curve: 11×7, three sentries, a
+  waterfall and a front from the first seconds. At a human pace (a press every 250 ms) it
+  takes 111 presses and 44 s, 75 of them on one exact tick; it can't be won at a press every
+  375 ms, and even pressing every tick takes 16 s. For testing it is `free: true`, open without
+  clearing the levels before it (take that out before release).
 
 Levels 1–20 came first, and the rules changed after they were made, so their recipes no
 longer give the same levels. To keep everyone's progress, the generator keeps a mode's first

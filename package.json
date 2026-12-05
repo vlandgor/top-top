@@ -13,6 +13,7 @@
     "gen-levels": "vite-node tools/gen-levels.ts",
     "gen-rooms": "vite-node tools/gen-rooms.ts",
     "reprove": "vite-node tools/reprove.ts",
+    "hard-level": "vite-node tools/hard-level.ts",
     "sync": "npm run build && cap sync",
     "android:debug": "npm run build && cap sync android && cd android && ./gradlew assembleDebug",
     "android:release": "npm run build && cap sync android && cd android && ./gradlew bundleRelease",

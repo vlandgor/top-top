@@ -483,22 +483,27 @@ export const DESTINATION: LevelDef[] = [
     sweeps: [{ dir: "diag", start: 5, every: 10, warn: 3, speed: 1, gaps: [[12, 13, 14], [12, 13, 14], [12, 13, 14], [10, 11, 12]] }],
     proof: "2L1L1R1L1R1L1R1L1R1L1R1R1L1L1L1R1R1R1L1L1R1R1L1R1R",
   },
-  // 30. difficulty 89: 43 presses, 49 beats
+  // 30. the boss level, made by hand with tools/hard-level.ts (seed 5521), not by the curve:
+  //     111 presses, 44 s at a human pace (a press every 250 ms); no win at a press every 375 ms;
+  //     75 presses on the winning route must land on one exact tick. Open from the start for testing
+  //     (free: true; take it out before release). Re-running gen-levels would replace this level.
   {
     id: "d30",
     name: "Summit",
     mode: "destination",
+    beat: 4,
+    free: true,
     map: [
       "..........G",
-      ".AB........",
       "...........",
       "...........",
       "...........",
       "...........",
       "...........",
+      "AB.........",
     ],
-    sentries: [{ path: "3,4 5,4 5,6 3,6", phase: 4 }, { path: "3,1 7,1 7,4 3,4", phase: 6 }],
-    sweeps: [{ dir: "down", start: 5, every: 9, warn: 3, speed: 1, gaps: [[3, 4, 5], [0, 1, 2], [0, 1, 2], [0, 1, 2]] }, { dir: "left", start: 9, every: 10, warn: 3, speed: 1, gaps: [[2, 3, 4], [4, 5, 6], [3, 4, 5], [1, 2, 3]] }],
-    proof: "15L1L1L3R7R3R15L1R1R3L3R1R1L3R31R1L1L3R34R1R1L1R1R1R1L1L1R1R1L1R1L1L1L1R1L1R1L1R1L1R1R1R1R",
+    sentries: [{ path: "7,1 9,1 9,5 7,5", phase: 4 }, { path: "3,0 9,6", phase: 7 }, { path: "5,0 5,6", phase: 11 }],
+    sweeps: [{ dir: "antidiag", start: 1, every: 8, warn: 3, speed: 1, gaps: [[11, 12], [9, 10], [9, 10], [9, 10]] }, { dir: "left", start: 5, every: 7, warn: 3, speed: 1, gaps: [[4, 5], [5, 6], [4, 5], [2, 3]] }],
+    proof: "3L1L1L1R1L1R1L1R1L1R1L3R1R1R25R1R3R1L1R1L1R3R7R7R1R1R1L1L1R1R3L1L1R1R1R1R1L1R1R5L1R1R1L1R1L3R1R1R1R1R5L1L1L1L3R3R9R1R1L1R1R1R1R1R15R3R3R1R1R7L11R1R1L1R1R1L1R1R1L1R1R1R1L1R1R3L5L1L9L1L1R1R5L1R1R1R3L1R1R12L1L1L1R1R1R1L1L1L1L1R1L",
   },
 ];

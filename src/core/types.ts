@@ -84,6 +84,8 @@ export interface LevelDef {
   endless?: boolean;
   /** a one-line tip shown on the level's first attempt */
   hint?: string;
+  /** open from the start, without clearing the levels before it (for testing a level) */
+  free?: boolean;
   /**
    * a winning input, as the solver found it: L / R press a boot, a number waits that many
    * ticks ("2L1R" = wait 2, left, wait 1, right). The tests replay it to prove the level can be
