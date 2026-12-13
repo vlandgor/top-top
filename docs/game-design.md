@@ -223,9 +223,8 @@ Galaxy (`src/render/skins.ts`). All are open for now; unlocking is still to deci
 
 ## Main menu
 
-Multiplayer is the main way to play, so the main menu leads with it. The style is the same as the
-in-game HUD: no boxes, things sit on the background, colour marks what matters, and the only
-filled button is Play.
+Multiplayer is the main way to play, so the main menu gives it the strongest place. The style is
+the in-game HUD's: dark, colour marks what matters, and the only filled button is Play together.
 
 - **Tab rail** on the left: Play, Boots, Friends, Awards (shown, marked *soon*), and Settings
   at the bottom. The selected tab glows, with a short rail at the screen edge like the boot
@@ -234,16 +233,30 @@ filled button is Play.
   levels you've cleared (tap them for Boots), and *How to play*.
 - **Tabs** switch in place: the rail and the top line stay, only the content beside them
   changes. Play, Boots, Friends and Settings are built.
-- **Play tab:** *Play together* on top, with the lobby's floor and team, opening the co-op lobby.
-  Below it, **Solo**: the five modes in a row, each with its progress; the mode you were last in
-  is picked out in its colour with its next level, and a mode still to unlock shows *Unlock* in
-  gold. Tapping a mode goes straight to its levels. The sixth column is **Endless**, in gold:
-  today's run, or when the next one opens.
+- **Play tab** (Dota-style lobby): the panels sit around the edges and the **middle stays open
+  for featured content**: new modes, events, promos.
+  - *Left, solo:* the five modes as a list, the one you were last in picked out in its colour
+    with its next level (*Lv 4 ›*), a paid mode still locked with a gold lock; tapping a mode
+    opens its levels. Under it, **Solo · continue**: the mode, the next level's number and name,
+    and a button straight into it (the card itself opens the mode's levels). When a mode is all
+    cleared it moves on to the next mode with a level to play.
+  - *Middle:* your boots on a glowing floor in a dashed frame, stepping on the beat, with the
+    featured item under them (now: *New mode · Waves*). What it features is the first entry of
+    `FEATURED` in `src/ui/menus.ts` whose condition holds: new content goes at the top of that
+    list. Under the middle, **Daily run**: a gold pill with the time left today (*Free · 8h left*),
+    or *Back in …* once played (tapping it then shows what today's run earned).
+  - *Right, co-op* (a little more weight than solo): **Team · co-op** with the four seats (your
+    team's pairs stepping in their colours, open seats dashed) and how many are in it; tapping it
+    opens the lobby. **Friends** online with what they're doing and *Invite* (as many rows as fit
+    whole; nobody online: *Add friends*). Then **Play together**, the one big filled button: a
+    glossy teal gradient with a dark round play icon and *Choose a game · 2 / 4*, and a shine
+    that sweeps across every few seconds (still when the phone asks for reduced motion). It opens the lobby.
 - **Small screens and long languages:** nothing is cut off (`src/ui/fit.ts`, checked by
   `tools/audit-screens.py` at seven sizes from 568×320 to 1280×800, in every language). The
   level, mode and lobby panels scroll when their content outgrows a short screen, with Play /
-  Select / Choose a game pinned at the bottom; the solo modes row scrolls sideways (fading at
-  its edge) rather than shortening names; a subtitle or a repeated blurb that doesn't fit is
+  Select / Choose a game pinned at the bottom; the Play tab's mode names and *Play together* shrink
+  their type to stay whole, and its lines that repeat something nearby (the continue level's
+  name, the team line, *Choose a game*, the daily time) are hidden whole when they don't fit; a subtitle or a repeated blurb that doesn't fit is
   hidden whole; the rail's labels shrink to fit; in the HUD the level's name stays whole and
   the goal's label, then the team's dots, give way.
 - **Settings tab:** its sections on the left (Sound, Language, Controls, Help, Your save, About), each

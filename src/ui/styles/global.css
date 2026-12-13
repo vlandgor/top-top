@@ -75,8 +75,6 @@ canvas{display:block}
   --dimmer:#5f716e;--hair:#142024}
 #sMenu .grow{flex:1}
 /* one pane per tab, under the shared top line */
-#pPlay{display:none;flex-direction:column;gap:clamp(4px,2.4vh,12px)}
-#pPlay.on{display:flex}
 .pane{flex:1;min-height:0}
 .rail{position:relative;flex:none;width:clamp(58px,9vw,76px);display:flex;flex-direction:column;align-items:stretch;gap:2px}
 .rail::after{content:"";position:absolute;right:0;top:10%;bottom:10%;width:1px;
@@ -117,51 +115,101 @@ canvas{display:block}
   box-shadow:inset 0 0 0 2.5px #00000040,0 0 8px #ffc94d80}
 .mhelp{width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:var(--dimmer);cursor:pointer}
 .mhelp svg{width:19px;height:19px}
-/* multiplayer: the lobby's floor with the team on it, fading into the background */
-.mplay{position:relative;flex:1;min-height:0;display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;
-  color:var(--txt);font:inherit;text-align:left;cursor:pointer}
-/* the floor sits between the title and Play, fading out at both sides */
-#menuFloor{position:absolute;top:0;left:33%;width:52%;height:100%;pointer-events:none;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 28%,#000 72%,transparent);
-  mask-image:linear-gradient(90deg,transparent,#000 28%,#000 72%,transparent)}
-.mtext{position:relative;display:flex;flex-direction:column;margin-right:auto}
-.mtext .eyebrow{font-size:9.5px;color:var(--teal)}
-.mtext b{font-size:clamp(19px,6.4vh,24px);font-weight:850;line-height:1.15;margin-top:3px}
-.mteam{display:flex;align-items:center;gap:6px;margin-top:clamp(4px,2vh,8px);color:var(--dim);font-size:11.5px}
-.mteam i{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 7px var(--c)}
-.mteam i.open{background:none;box-shadow:none;border:1.5px solid #34464a}
-.mteam span{margin-left:4px}
-.mplay .btn{position:relative;display:flex;align-items:center;gap:8px;padding:clamp(9px,3.4vh,13px) 26px;font-size:15px;
-  border-radius:12px;box-shadow:0 0 24px rgba(25,227,200,.3)}
-.mplay .btn svg{width:17px;height:17px}
-.mplay:active .btn{transform:scale(.97)}
-/* solo: the five modes in a row, the one you were playing picked out in its colour */
-.msolo{flex:none;display:flex;align-items:baseline;justify-content:space-between;color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
-.mlabel{font-size:9.5px;font-weight:800;letter-spacing:.24em;text-transform:uppercase}
-#soloModes{flex:none;height:clamp(58px,19vh,80px);display:grid;grid-template-columns:repeat(6,1fr)}
-.smode{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:clamp(3px,1.4vh,6px);min-width:0;background:none;border:0;
-  border-left:1px solid var(--hair);padding:2px 12px;color:var(--txt);font:inherit;text-align:left;cursor:pointer}
-.smode:first-child{border-left:0;padding-left:0}
-.smode i{width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 7px var(--c)}
-.smode b{font-size:clamp(12px,3.8vh,13.5px);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.smode u{display:block;height:2px;border-radius:1px;background:#1b2a2e;overflow:hidden}
-.smode u::after{content:"";display:block;height:100%;width:var(--p);background:var(--c);box-shadow:0 0 6px var(--c)}
-.smode small{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
-.smode em{font-style:normal;font-size:8px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-left:6px}
-.smode.next b{color:var(--c);text-shadow:0 0 12px color-mix(in srgb,var(--c) 45%,transparent)}
-.smode.next small{color:var(--c)}
+/* ---- the Play tab: solo down the left, co-op down the right, the middle kept open for
+   featured content (Dota-style), today's run under it ---- */
+#pPlay{display:none;flex-direction:row;gap:clamp(6px,1.4vw,10px);padding-bottom:clamp(4px,2vh,12px)}
+#pPlay.on{display:flex}
+.pleft,.pright{flex:none;min-height:0;display:flex;flex-direction:column;gap:clamp(5px,1.6vh,8px)}
+.pleft{width:clamp(150px,19vw,166px)}
+.pright{width:clamp(180px,27vw,226px)}
+.pcard{position:relative;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:rgba(11,18,21,.92);
+  border:1px solid var(--line);border-radius:13px;padding:clamp(6px,2.2vh,9px) 11px;color:var(--txt);font:inherit;text-align:left}
+button.pcard{cursor:pointer}
+button.pcard:active{background:#0f1a1d}
+.pcard .eyebrow,.pstage .eyebrow{font-size:8.5px;letter-spacing:.24em;color:var(--teal)}
+.pcard .eyebrow.dim{color:var(--dim)}
+.phead{display:flex;align-items:center;gap:6px;margin-bottom:clamp(3px,1.2vh,6px)}
+.phead small{margin-left:auto;font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.phead small.on{color:var(--teal)}
+/* solo: the five modes as a list, the one you're up to in its colour */
+#soloModes{flex:1 1 auto;justify-content:flex-start;padding-top:4px;padding-bottom:4px}
+.smode{display:flex;align-items:center;gap:7px;min-width:0;background:none;border:0;border-top:1px solid var(--hair);
+  padding:clamp(2px,1vh,5px) 0;color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.smode:first-child{border-top:0}
+.smode i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c)}
+.smode b{flex:1;min-width:0;font-size:clamp(11px,3.4vh,12.5px);font-weight:700;white-space:nowrap;overflow:hidden}
+.smode small{flex:none;font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.smode.next b,.smode.next small{color:var(--c)}
 .smode:active{opacity:.7}
-/* a paid mode not unlocked yet: dimmed, a lock and Unlock under it */
 .smode.locked b{color:var(--dim)}
 .smode.locked i{opacity:.5}
-.smode.locked small{display:flex;align-items:center;gap:4px;color:var(--gold)}
-.smode.locked small svg{width:10px;height:10px}
-/* Endless, the sixth column: gold, no progress bar */
-.smode.endless b{color:var(--gold)}
-.smode.endless u{visibility:hidden}
-/* today's run played: dimmed until tomorrow's opens */
-.smode.endless.done b{color:var(--dim)}
-.smode.endless.done i{opacity:.4}
+.smode.locked small{display:flex;color:var(--gold)}
+.smode.locked small svg{width:12px;height:12px}
+/* where you're up to: the mode, the level and a button straight into it */
+.pcont{flex:none;gap:2px;cursor:pointer}
+.pcm{display:flex;align-items:center;gap:7px;margin-top:3px}
+.pcm i{width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 7px var(--c)}
+.pcm b{font-size:clamp(13px,4vh,15px);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcont small{font-size:10.5px;color:var(--dim);white-space:nowrap;overflow:hidden}
+.pgo{align-self:flex-start;display:flex;align-items:center;gap:6px;margin-top:clamp(4px,2vh,9px);height:clamp(26px,8vh,30px);padding:0 13px;
+  border-radius:9px;background:none;border:1.5px solid var(--c);color:var(--c);font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.pgo svg{width:12px;height:12px}
+.pgo:active{transform:scale(.97)}
+/* the open middle: kept for what's new (ui/menus.ts FEATURED), your boots on the floor until then */
+.pstage{position:relative;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center}
+#menuStage{position:absolute;left:0;right:0;top:0;bottom:clamp(36px,12vh,46px);width:100%;height:calc(100% - clamp(36px,12vh,46px))}
+.pfeat{position:absolute;left:8px;right:8px;bottom:calc(clamp(36px,12vh,46px) + clamp(8px,4vh,18px));display:flex;flex-direction:column;align-items:center;gap:3px;
+  background:none;border:0;color:var(--txt);font:inherit;cursor:pointer}
+.pfeat .eyebrow{color:#3d5a56;font-size:8.5px}
+.pfeat b{font-size:clamp(12px,3.8vh,14px);font-weight:800;color:#8aa6a1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pfeat:active{opacity:.7}
+/* today's run, a gold pill under the middle */
+.pdaily{position:absolute;bottom:0;display:flex;align-items:center;gap:8px;max-width:100%;height:clamp(28px,9vh,32px);padding:0 13px;border-radius:999px;
+  background:linear-gradient(135deg,rgba(26,22,10,.95),rgba(12,17,19,.95));border:1px solid #3a3115;color:var(--txt);font:inherit;cursor:pointer;white-space:nowrap}
+.pdaily i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 7px var(--gold)}
+.pdaily b{font-size:11.5px;font-weight:800;color:var(--gold)}
+.pdaily small{min-width:0;font-size:10.5px;color:var(--dim);overflow:hidden}
+.pdaily.done b{color:var(--dim)}
+.pdaily.done i{opacity:.4}
+.pdaily:active{transform:scale(.97)}
+/* co-op: the team's seats */
+.pteam{flex:none;background:linear-gradient(135deg,rgba(11,30,29,.95),rgba(10,18,20,.95));border-color:#173a36}
+.pseats{display:flex;gap:6px}
+.pseats canvas{width:clamp(26px,8.4vh,31px);height:clamp(26px,8.4vh,31px);border-radius:9px;border:1.5px solid var(--line);background:#0a1113}
+.pseats canvas.on{border-color:var(--c)}
+.pseats canvas.open{border-style:dashed;border-color:#2a3d40}
+.pteamline{margin-top:clamp(3px,1.4vh,6px);font-size:10.5px;color:var(--dim);white-space:nowrap;overflow:hidden}
+/* friends online, each with Invite */
+.pfriends{flex:1 1 0}
+#menuFriends{min-height:0;overflow:hidden}
+.pfrow[hidden]{display:none}
+.pfrow{display:flex;align-items:center;gap:7px;padding:clamp(2px,.9vh,4px) 0;min-width:0}
+.pfrow i{flex:none;width:17px;height:17px;border-radius:50%;background:var(--c);color:#041210;font-style:normal;font-size:8.5px;font-weight:900;
+  display:grid;place-items:center;position:relative}
+.pfrow i::after{content:"";position:absolute;right:-1px;bottom:-1px;width:5px;height:5px;border-radius:50%;background:var(--teal);border:1px solid #0b1215}
+.pfrow span{flex:1;min-width:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pfrow b{font-weight:700}
+.pfrow small{font-size:9.5px;color:var(--dim)}
+.pfrow button{flex:none;background:none;border:0;padding:2px 0 2px 6px;color:var(--teal);font:inherit;font-size:10px;font-weight:800;cursor:pointer}
+.pfnone{margin:0;font-size:10.5px;color:var(--dim);line-height:1.3}
+.pflink{background:none;border:0;padding:5px 0 0;color:var(--teal);font:inherit;font-size:10.5px;font-weight:800;cursor:pointer}
+/* Play together: the one big filled button, glossy, with a shine that sweeps across now and then */
+.ptogether{position:relative;flex:none;height:clamp(64px,28vh,110px);display:flex;align-items:center;gap:clamp(8px,1.6vw,12px);padding:0 clamp(10px,2.2vw,18px);
+  overflow:hidden;border:0;border-radius:16px;color:#032a25;font:inherit;text-align:left;cursor:pointer;
+  background:linear-gradient(160deg,#5ff5e0 0%,#19e3c8 45%,#0fb9a3 100%);
+  box-shadow:0 0 34px rgba(25,227,200,.45),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(0,0,0,.18)}
+.pshine{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.35) 42%,transparent 54%);
+  background-size:250% 100%;background-position:100% 0;animation:pshine 5s ease-in-out infinite}
+@keyframes pshine{0%,62%{background-position:100% 0}88%,100%{background-position:-60% 0}}
+.picon{position:relative;flex:none;width:clamp(32px,11vh,40px);height:clamp(32px,11vh,40px);border-radius:50%;background:#032a25;color:var(--teal);
+  display:grid;place-items:center}
+.picon svg{width:45%;height:45%;margin-left:8%}
+.ptext{position:relative;display:flex;flex-direction:column;min-width:0}
+.ptext b{font-size:clamp(15px,5.4vh,19px);font-weight:900;letter-spacing:-.3px;line-height:1.08;overflow:hidden}
+.ptext small{font-size:10px;font-weight:700;opacity:.72;margin-top:3px;white-space:nowrap;overflow:hidden}
+.ptogether:active{transform:scale(.98)}
+@media (prefers-reduced-motion:reduce){.pshine{animation:none}}
 #sEndless .stack{flex-direction:row;flex-wrap:wrap;justify-content:center}
 #sEndless .stack>*{width:auto;min-width:170px}
 #sEndless .sub.best{color:var(--gold)}
@@ -585,13 +633,6 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .mbtn small{flex:none}
 .mbtn em.lock{display:flex;border:0;padding:0;color:var(--gold)}
 .mbtn em.lock svg{width:14px;height:14px}
-/* the Play tab's solo modes: every name whole; when six don't fit, the row scrolls sideways */
-#soloModes{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr);
-  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
-#soloModes::-webkit-scrollbar{display:none}
-/* more modes off to the right: the row fades out at its edge (ui/fit.ts sets .more) */
-#soloModes.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
-.smode b{overflow:visible;text-overflow:clip}
 /* the main menu's top line: the subtitle gives way first (shown whole or not at all) */
 .msub{min-width:0;overflow:hidden}
 .mtop>*:not(.msub):not(.grow){flex-shrink:0}

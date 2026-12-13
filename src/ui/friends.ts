@@ -124,17 +124,46 @@ async function act(what: string, id: string){
   if (what === "retry") { connect(); return; }
   if (!f) return;
   if (what === "invite") {
-    // test bots take a seat at once; a person's seat waits for them to accept
-    const r = f.botSkill ? joinTeam(f.id, f.name, f.botSkill) : inviteToTeam(f.id, f.name);
-    if (r === "joined" || r === "invited") { goLobby(); return; }
-    msg = { text: t(r === "already" ? "fr.inTeam" : "fr.teamFull", { name: f.name }), tone: "bad" };
-    renderSide(); return;
+    const bad = inviteFriend(id);
+    if (bad) { msg = { text: bad, tone: "bad" }; renderSide(); }
+    return;
   }
   if (what === "accept") await answerFriend(id, true);
   else if (what === "decline") await answerFriend(id, false);
   else if (what === "cancel") await removeFriend(id);
   else if (what === "remove") { if (!confirm(t("fr.removeAsk", { name: f.name }))) return; picked = null; await removeFriend(id); }
   render();
+}
+
+/**
+ * Invite a friend into your team and open the lobby (also from the Play tab). Test bots take a
+ * seat at once; a person's seat waits for them to accept. Returns why it couldn't, or null
+ */
+export function inviteFriend(id: string): string | null {
+  const f = F.list.find(x => x.id === id);
+  if (!f) return null;
+  const r = f.botSkill ? joinTeam(f.id, f.name, f.botSkill) : inviteToTeam(f.id, f.name);
+  if (r === "joined" || r === "invited") { goLobby(); return null; }
+  return t(r === "already" ? "fr.inTeam" : "fr.teamFull", { name: f.name });
+}
+
+/**
+ * The Play tab's friends card: friends online with what they're doing and Invite, as many as
+ * `max`; with nobody online, a line and Add friends. `n` is how many are online
+ */
+export function menuFriends(max: number): { html: string; n: number } {
+  if (!A.profile) return { html: `<p class="pfnone">${t("menu.offline")}</p>`, n: 0 };
+  const on = groupFriends(F.list, F.online).online;
+  if (!on.length) return { html: `<p class="pfnone">${t("menu.noneOnline")}</p><button class="pflink" data-act="friends">${t("menu.addFriends")} ›</button>`, n: 0 };
+  return {
+    n: on.length,
+    html: on.slice(0, max).map(f => {
+      const what = f.botSkill ? t("fr.bot", { skill: t(`skill.${f.botSkill}`) }) : t(ACTIVITY[F.online.get(f.id) ?? "menus"]);
+      return `<div class="pfrow"><i style="--c:${colorOf(f.id)}">${esc([...f.name][0] ?? "?").toUpperCase()}</i>`
+        + `<span><b>${esc(f.name)}</b><small> · ${what}</small></span>`
+        + `<button data-act="invite" data-id="${f.id}">${t("fr.invite")}</button></div>`;
+    }).join(""),
+  };
 }
 
 /** opening the tab */

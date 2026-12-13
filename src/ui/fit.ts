@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------
 
 /** shown whole or hidden: each is a single line that repeats something shown nearby */
-const WHOLE_OR_HIDDEN = ["mSub", "lvBlurb", "skCount"];
+const WHOLE_OR_HIDDEN = ["mSub", "lvBlurb", "skCount", "ctLevel", "menuTeam", "coopSub", "dailyLine"];
 /** the same, in the HUD: fitted again whenever its live values change length */
 const HUD_WHOLE_OR_HIDDEN = ["hMode"];
 /**
@@ -23,11 +23,11 @@ const HUD_WHOLE_OR_HIDDEN = ["hMode"];
  * how the team is doing)
  */
 const GIVE_WAY: [string, string[]][] = [["hName", ["hGoalLabel", "hDots"]]];
-/** shrunk to fit: the tab rail's labels */
-const SHRINK = "#sMenu .rail .tab > span";
+/** shrunk to fit: the tab rail's labels, and the Play tab's mode names and Play together */
+const SHRINK = "#sMenu .rail .tab > span, #soloModes .smode b, #bCoop .ptext b";
 const MIN_PX = 7;
 /** rows that scroll sideways */
-const SIDEWAYS = ["soloModes"];
+const SIDEWAYS: string[] = [];
 
 const cut = (el: HTMLElement) => el.scrollWidth > el.clientWidth + 1;
 const byId = (id: string) => document.getElementById(id);

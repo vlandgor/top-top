@@ -467,3 +467,47 @@ export function drawSkinStage(c: CanvasRenderingContext2D, w: number, h: number,
   drawBoot(c, px, py, 0, true, len, { ...YOU_STYLE, glowSize: s * 0.15, skin });
   drawBoot(c, px + Math.cos(sw) * s, py + Math.sin(sw) * s, sw, false, len, { ...YOU_STYLE, glowSize: s * 0.3, skin });
 }
+
+// ---- the main menu's Play tab ---------------------------------------------------------------
+/**
+ * The open middle of the Play tab, kept for featured content: a soft teal glow on a faint floor
+ * grid inside a dashed frame, and your boots in the middle, stepping on the beat. `t` is seconds.
+ */
+export function drawMenuStage(c: CanvasRenderingContext2D, w: number, h: number, t: number, skin: Skin){
+  c.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h * 0.42, r = Math.max(w, h) * 0.55;
+  const glow = c.createRadialGradient(cx, cy, 0, cx, cy, r);
+  glow.addColorStop(0, rgba(C.teal, 0.14)); glow.addColorStop(0.55, rgba(C.teal, 0.04)); glow.addColorStop(1, rgba(C.teal, 0));
+  c.fillStyle = glow; c.fillRect(0, 0, w, h);
+  // the floor grid, fading out from the middle
+  const g = 34, ox = cx % g, oy = cy % g;
+  c.lineWidth = 1;
+  for (let x = ox; x < w; x += g) for (let y = oy; y < h; y += g) {
+    const d = Math.hypot((x - cx) / (w * 0.5), (y - cy) / (h * 0.55));
+    const a = 0.5 * Math.max(0, 1 - d);
+    if (a <= 0.01) continue;
+    c.strokeStyle = rgba("#2a5a55", a);
+    c.beginPath(); c.moveTo(x + 0.5, y); c.lineTo(x + 0.5, y + g); c.moveTo(x, y + 0.5); c.lineTo(x + g, y + 0.5); c.stroke();
+  }
+  // the frame that keeps the space
+  c.setLineDash([4, 4]); c.strokeStyle = "#1b3532"; c.lineWidth = 1;
+  c.beginPath(); c.roundRect(0.5, 0.5, w - 1, h - 1, 16); c.stroke(); c.setLineDash([]);
+  // your pair, a boot lifting on each beat
+  const len = Math.min(h * 0.3, w * 0.18), gap = len * 0.36;
+  for (const k of [0, 1]) {
+    const lift = Math.max(0, Math.sin((t * 2 + k * 0.5) * Math.PI));
+    drawBoot(c, cx + (k ? gap : -gap), cy - lift * len * 0.04, 0, k === 0, len * (1 + 0.05 * lift),
+      { ...YOU_STYLE, glowSize: len * (0.35 + 0.25 * lift), skin });
+  }
+}
+
+/** a seat on the Play tab's team card: the pair in the seat's colour, stepping a little */
+export function drawSeat(c: CanvasRenderingContext2D, w: number, h: number, color: string, player: number, t: number, you: Skin = mySkin()){
+  c.clearRect(0, 0, w, h);
+  const len = Math.min(h * 0.62, w * 0.4), skin = skinOfPlayer(player, you);
+  for (const k of [0, 1]) {
+    const lift = Math.max(0, Math.sin((t * 2 + k * 0.5 + player * 0.25) * Math.PI));
+    drawBoot(c, w / 2 + (k ? 1 : -1) * len * 0.3, h / 2, 0, k === 0, len,
+      { body: mix(color, "#ffffff", 0.8), edge: color, detail: mix(color, "#000000", 0.5), glow: color, glowSize: len * (0.2 + 0.25 * lift), skin });
+  }
+}

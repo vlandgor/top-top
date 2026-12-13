@@ -96,6 +96,11 @@ function colorOf(i: number): string {
   const filled = view().slice(0, i + 1).filter(playing).length;
   return PLAYER_COLORS[Math.max(0, filled - 1)];
 }
+/** the Play tab's team card: each seat's colour and player number, null for an open or invited seat */
+export function menuSeats(): ({ color: string; player: number } | null)[] {
+  let n = 0;
+  return view().map(v => playing(v) ? { color: PLAYER_COLORS[n], player: n++ } : null);
+}
 const fmt = (ticks: number) => t("secs", { n: (ticks * TICK_MS / 1000).toFixed(1) });
 const secs = (beats: number, d: LevelDef) => Math.round(beats * (d.beat || 4) * TICK_MS / 1000);
 

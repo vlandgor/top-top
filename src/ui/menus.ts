@@ -7,18 +7,20 @@ import { endlessOpen, endlessToday, enterLevel, isDone, isEndless, isOpen, leave
 import { E, msToTomorrow } from "../game/endless";
 import { newRun, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
-import { drawLobbyFloor, drawPreview, drawSkinThumb } from "../render/draw";
+import { drawMenuStage, drawPreview, drawSeat, drawSkinThumb } from "../render/draw";
 import { mySkin } from "../render/skins";
 import { ACCENT, GOLD } from "../render/theme";
-import { leaveMatch, M, PLAYER_COLORS, pauseMatch, resumeMatch, roomFeeNow, roomRewardNow, clearedBefore } from "../game/match";
+import { leaveMatch, M, pauseMatch, resumeMatch, roomFeeNow, roomRewardNow, clearedBefore } from "../game/match";
 import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
-import { enterFriends, initFriendsTab, leaveFriends } from "./friends";
+import { enterFriends, initFriendsTab, inviteFriend, leaveFriends, menuFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { drawSandbox, initSandbox } from "./sandbox";
 import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
 import { canUnlock, coins, ownsMode, unlockMode } from "../storage/wallet";
 import { fitHud, fitText, initFit } from "./fit";
+import { onFriends } from "../net/friends";
+import { onAccount } from "../net/account";
 
 const COIN = `<i class="coin"></i>`;
 /** a price after a button's label; nothing when it's free */
@@ -29,7 +31,7 @@ function untilTomorrow(): string {
   const mins = Math.max(1, Math.ceil(msToTomorrow() / 60000)), h = Math.floor(mins / 60), m = mins % 60;
   return h ? t("dur.hm", { h, m }) : t("dur.m", { m });
 }
-import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, startRoom, syncRoomHud, teamChip, teamShort, teamSize, withPeople } from "./room";
+import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, menuSeats, startRoom, syncRoomHud, teamChip, teamShort, teamSize, withPeople } from "./room";
 
 // ---------------------------------------------------------------------------
 // MENUS — one overlay, one screen at a time, plus the in-game HUD.
@@ -105,48 +107,92 @@ export function goMenu(which: Tab = "play"){
   show("sMenu");
 }
 
-/** the Play tab: the lobby's team on the multiplayer floor, and a column per solo mode */
+// ---- the Play tab ----------------------------------------------------------------------------
+// Solo down the left (the modes, and where you're up to), co-op down the right (the team, friends
+// online, Play together), and the middle kept open for featured content, with today's run under it.
+
+/**
+ * What the open middle features: the first entry whose `show` holds. New content, events and
+ * promos go at the top of this list; the boots on the floor are drawn under whichever it is
+ */
+const FEATURED: { show: () => boolean; tag: () => string; name: () => string; open: () => void }[] = [
+  { show: () => levelsOf("waves").length > 0, tag: () => t("menu.featNew"), name: () => MODES.find(m => m.id === "waves")!.name,
+    open: () => { soloMode = "waves"; goLevels("waves", false); } },
+];
+const featured = () => FEATURED.find(f => f.show());
+
+/** the solo level to carry on with: the next one in the mode you were in, else in the first mode with one */
+function continueAt(): { mode: Mode; def: LevelDef | null } {
+  const next = (m: Mode) => ownsMode(m) ? levelsOf(m).find(d => !isDone(d.id) && isOpen(d)) ?? null : null;
+  if (next(soloMode)) return { mode: soloMode, def: next(soloMode) };
+  const m = MODES.find(x => next(x.id));
+  return m ? { mode: m.id, def: next(m.id) } : { mode: soloMode, def: null };
+}
+
+/** today's run, on the pill under the middle */
+function renderDaily(){
+  const open = endlessOpen();
+  $("bDaily").classList.toggle("done", !open);
+  $("dailyLine").textContent = open ? t("menu.dailyLeft", { t: untilTomorrow() }) : t("endless.backIn", { t: untilTomorrow() });
+}
+
+/** friends online, as many as the card has room for */
+function renderMenuFriends(){
+  const box = $("menuFriends");
+  const { html, n } = menuFriends(8);
+  box.innerHTML = html;
+  $("frOnline").textContent = n ? `● ${t("menu.online", { n })}` : "";
+  // once laid out, only the rows that fit whole stay (the first always does)
+  requestAnimationFrame(() => {
+    const bottom = box.getBoundingClientRect().bottom;
+    box.querySelectorAll<HTMLElement>(".pfrow").forEach((r, i) => { r.hidden = i > 0 && r.getBoundingClientRect().bottom > bottom + 0.5; });
+  });
+}
+
 function renderMenu(){
-  const n = teamSize();
-  $("menuTeam").innerHTML = PLAYER_COLORS.map((c, i) => i < n ? `<i style="--c:${c}"></i>` : `<i class="open"></i>`).join("")
-    + `<span>${n === 1 ? t("menu.justYou") : tn("menu.withBots", n - 1)}</span>`;
+  // solo: the modes, the one you're up to in its colour with its next level
   let all = 0, cleared = 0;
   const box = $("soloModes"); box.innerHTML = "";
   for (const m of MODES) {
     const lvls = levelsOf(m.id), c = lvls.filter(d => isDone(d.id)).length;
     all += lvls.length; cleared += c;
-    // the mode you were last in shows where you are up to in it
-    const cur = m.id === soloMode, next = lvls.findIndex(d => !isDone(d.id) && isOpen(d));
+    const cur = m.id === soloMode, next = lvls.findIndex(d => !isDone(d.id) && isOpen(d)), owned = ownsMode(m.id);
     const b = document.createElement("button");
-    b.className = "smode" + (cur ? " next" : "");
+    b.className = "smode" + (cur && owned ? " next" : "") + (owned ? "" : " locked");
     b.style.setProperty("--c", ACCENT[m.id]);
-    b.style.setProperty("--p", `${lvls.length ? (100 * c) / lvls.length : 0}%`);
-    const owned = ownsMode(m.id);
-    b.classList.toggle("locked", !owned);
-    b.innerHTML = `<i></i><b>${m.name}${m.wip ? `<em>${t("new")}</em>` : ""}</b><u></u>`
-      + `<small>${!owned ? `${LOCK}${t("lock.paid")}` : cur && next >= 0 ? t("menu.next", { n: next + 1 }) : `${c} / ${lvls.length}`}</small>`;
+    b.innerHTML = `<i></i><b>${m.name}</b><small>${!owned ? LOCK : cur && next >= 0 ? `${t("menu.lv", { n: next + 1 })} ›` : `${c} / ${lvls.length}`}</small>`;
     b.onclick = () => { sfx("click"); soloMode = m.id; save.lastMode = m.id; writeSave(); goLevels(m.id, false); };
     box.appendChild(b);
   }
-  // Endless, the sixth column: one free run a day; once played, when the next one opens
-  const en = document.createElement("button"), open = endlessOpen();
-  en.className = "smode endless";
-  en.classList.toggle("done", !open);
-  en.style.setProperty("--c", GOLD);
-  en.innerHTML = `<i></i><b>${t("endless")}</b><u></u>`
-    + `<small>${open ? t("endless.free") : t("endless.backIn", { t: untilTomorrow() })}</small>`;
-  en.onclick = () => {
-    sfx("click");
-    if (endlessOpen()) { playEndless(); return; }
-    // played today: the line under it shows what today's run earned for a moment
-    const line = en.querySelector("small")!;
-    line.textContent = t("endless.todayWas", { n: num(endlessToday()) });
-    clearTimeout(enTimer);
-    enTimer = window.setTimeout(() => { line.textContent = t("endless.backIn", { t: untilTomorrow() }); }, 2500);
-  };
-  box.appendChild(en);
-  $("soloCleared").textContent = t("ofTotal", { a: cleared, b: all });
   $("meCleared").textContent = `${cleared}/${all}`;
+  // where you're up to
+  const at = continueAt(), info = MODES.find(x => x.id === at.mode)!;
+  $("pCont").style.setProperty("--c", ACCENT[at.mode]);
+  $("ctMode").textContent = info.name;
+  if (at.def) {
+    const n = levelsOf(at.mode).indexOf(at.def) + 1;
+    $("ctLevel").textContent = t("menu.levelOf", { n, name: levelName(at.def) });
+    $("ctBtn").textContent = t("lv.level", { n });
+  } else {
+    $("ctLevel").textContent = t("menu.allCleared", { n: levelsOf(at.mode).length });
+    $("ctBtn").textContent = t("menu.replay");
+  }
+  // the middle and today's run
+  const f = featured();
+  $("bFeat").hidden = !f;
+  if (f) { $("ftTag").textContent = f.tag(); $("ftName").textContent = f.name(); }
+  renderDaily();
+  // co-op: the team's seats, friends online, Play together
+  const seats = menuSeats(), n = teamSize();
+  $("menuSeats").querySelectorAll("canvas").forEach((cv, i) => {
+    const st = seats[i];
+    cv.className = st ? "on" : "open";
+    cv.style.setProperty("--c", st ? st.color : "");
+  });
+  $("teamCount").textContent = `${n} / 4`;
+  $("menuTeam").textContent = n === 1 ? t("menu.justYou") : tn("menu.withBots", n - 1);
+  $("coopSub").textContent = t("menu.chooseGame", { a: n, b: 4 });
+  renderMenuFriends();
 }
 
 /** every frame on the main menu: your boots in the top line, and the open tab's drawings */
@@ -160,8 +206,16 @@ function drawMenu(){
   if (tab === "boots") { drawBoots(); return; }
   if (tab === "settings") { drawSettings(); return; }
   if (tab === "friends") return;
-  const n = teamSize(), floor = fitCanvas("menuFloor");
-  if (floor) drawLobbyFloor(floor.c, floor.w, floor.h, [0, 1, 2, 3].map(i => i < n ? PLAYER_COLORS[i] : null), performance.now() / 1000);
+  const now = performance.now() / 1000;
+  const st = fitCanvas("menuStage");
+  if (st) drawMenuStage(st.c, st.w, st.h, now, mySkin());
+  const seats = menuSeats();
+  $("menuSeats").querySelectorAll("canvas").forEach((cv, i) => {
+    const f = fitCanvasEl(cv), s = seats[i];
+    if (!f) return;
+    if (s) drawSeat(f.c, f.w, f.h, s.color, s.player, now);
+    else { f.c.clearRect(0, 0, f.w, f.h); f.c.fillStyle = "#3a5256"; f.c.font = `600 ${Math.round(f.h * 0.42)}px ui-sans-serif,system-ui`; f.c.textAlign = "center"; f.c.textBaseline = "middle"; f.c.fillText("+", f.w / 2, f.h / 2 + 1); }
+  });
 }
 
 // ---- game modes ---------------------------------------------------------------------------
@@ -243,7 +297,9 @@ function features(m: Mode): string[] {
 
 /** a canvas sized to its CSS box, sharp on high-density screens; null while it has no size */
 function fitCanvas(id: string): { c: CanvasRenderingContext2D; w: number; h: number } | null {
-  const cv = $<HTMLCanvasElement>(id);
+  return fitCanvasEl($<HTMLCanvasElement>(id));
+}
+function fitCanvasEl(cv: HTMLCanvasElement): { c: CanvasRenderingContext2D; w: number; h: number } | null {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return null;
@@ -539,6 +595,33 @@ export function initMenus(){
   // a new language: the whole main menu again, still on Settings
   onLanguage(() => goMenu("settings"));
   on("bCoop", goLobby);
+  on("bTeam", goLobby);
+  // the button plays where you're up to; the rest of the card opens the mode's levels
+  $("pCont").addEventListener("click", e => {
+    sfx("click");
+    const at = continueAt();
+    if ((e.target as HTMLElement).closest("#bContinue") && at.def) play(at.def); else goLevels(at.mode, false);
+  });
+  on("bFeat", () => featured()?.open());
+  on("bDaily", () => {
+    if (endlessOpen()) { playEndless(); return; }
+    // played today: the pill shows what today's run earned for a moment
+    $("dailyLine").textContent = t("endless.todayWas", { n: num(endlessToday()) });
+    clearTimeout(enTimer);
+    enTimer = window.setTimeout(renderDaily, 2500);
+  });
+  $("menuFriends").addEventListener("click", e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button[data-act]");
+    if (!b) return;
+    sfx("click");
+    if (b.dataset.act === "friends") goMenu("friends");
+    else if (b.dataset.act === "invite") inviteFriend(b.dataset.id!);
+  });
+  // friends coming and going while the Play tab is open
+  onFriends(() => { if (screenOn("sMenu") && tab === "play") renderMenuFriends(); });
+  onAccount(() => { if (screenOn("sMenu") && tab === "play") renderMenuFriends(); });
+  // the daily pill's countdown moves on
+  setInterval(() => { if (screenOn("sMenu") && tab === "play") renderDaily(); }, 30000);
   on("tPlay", () => goMenu("play"));
   on("tBoots", () => goMenu("boots"));
   on("tFriends", () => goMenu("friends"));
