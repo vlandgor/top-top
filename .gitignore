@@ -16,6 +16,7 @@ keystore.properties
 
 # build output
 dist/
+dist-lab/
 
 # python caches from tools/icons
 __pycache__/

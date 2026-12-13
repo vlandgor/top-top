@@ -1,5 +1,5 @@
 import { isNeighbour } from "../core/dirs";
-import type { Item, Level, LevelDef, Sentry, Sweep, SweepDef, Vec } from "../core/types";
+import type { Item, Level, LevelDef, Safe, SafeDef, Sentry, Sweep, SweepDef, Vec } from "../core/types";
 import { laneOf, sweepHit } from "../game/hazards";
 
 // Turns an authored LevelDef (ASCII map + hazard lists) into a Level the rules can run.
@@ -54,6 +54,19 @@ function sweepOf(d: SweepDef): Sweep {
   };
 }
 
+function safeOf(d: SafeDef): Safe {
+  return {
+    shape: d.shape, start: d.start,
+    every: d.every || 0,
+    count: d.count ?? (d.every ? Infinity : 1),
+    last: d.last ?? 4, warn: d.warn ?? 2,
+    x: d.x ?? -1, y: d.y ?? -1,
+    w: Math.max(1, d.w ?? 2), h: Math.max(1, d.h ?? 1),
+    n: Math.max(1, d.n ?? 1), spacing: Math.max(1, d.spacing ?? 2),
+    move: d.move || 0, seed: d.seed || 1,
+  };
+}
+
 export function parseLevel(def: LevelDef): Level {
   const where = `level ${def.id}`;
   const h = def.map.length, w = def.map[0]?.length || 0;
@@ -94,6 +107,7 @@ export function parseLevel(def: LevelDef): Level {
     return { tiles, phase: s.phase || 0, len: Math.max(1, s.len || 1) };
   });
   const sweeps = (def.sweeps || []).map(sweepOf);
+  const safes = (def.safes || []).map(safeOf);
 
   const ordered = items.filter(i => i.order > 0).length;
   if (ordered) {
@@ -122,7 +136,7 @@ export function parseLevel(def: LevelDef): Level {
   items.forEach((it, i) => { const k = it.y * w + it.x; itemsAt.set(k, (itemsAt.get(k) || []).concat(i)); });
 
   return {
-    def, w, h, itemsAt, start: starts[0], starts, goal, items, sentries, sweeps,
+    def, w, h, itemsAt, start: starts[0], starts, goal, items, sentries, sweeps, safes,
     beat: def.beat || 4,
     survive: def.survive || 0,
     need: def.need || 0,

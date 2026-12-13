@@ -71,6 +71,36 @@ export interface SweepDef {
   seed?: number;
 }
 
+/**
+ * A safe zone: tiles that turn green for a while, and no sweep can hurt anyone standing on
+ * them (sentries still can). Timed like a sweep: it lights up at start + pass * every, after
+ * `warn` beats of a faint outline, and stays safe for `last` beats.
+ *   pad      a w x h block with its top-left corner at x,y
+ *   rows     n rows from y, `spacing` rows apart        columns  n columns from x, the same
+ *   cross    the row and the column through x,y (-1 = the middle)
+ *   random   a w x h block somewhere new each pass (from `seed`)
+ * `move` shifts a pad, rows or columns this many tiles each pass, wrapping round the board.
+ */
+export interface SafeDef {
+  shape: "pad" | "rows" | "columns" | "cross" | "random";
+  start: number;
+  /** beats between passes; 0 or absent = once */
+  every?: number;
+  /** passes (default: forever when `every` is set) */
+  count?: number;
+  /** beats it stays safe. default 4 */
+  last?: number;
+  /** beats of faint outline before it turns safe. default 2 */
+  warn?: number;
+  x?: number; y?: number;
+  /** pad / random: size. default 2 x 1 */
+  w?: number; h?: number;
+  /** rows / columns: how many, and how far apart */
+  n?: number; spacing?: number;
+  move?: number;
+  seed?: number;
+}
+
 export interface LevelDef {
   id: string;
   name: string;
@@ -85,6 +115,8 @@ export interface LevelDef {
   beat?: number;
   sentries?: SentryDef[];
   sweeps?: SweepDef[];
+  /** safe zones: tiles no sweep can hurt while they are green */
+  safes?: SafeDef[];
   /** survival: beats to stay alive. waves: optional time limit (not used yet) */
   survive?: number;
   /** waves: collectibles needed to clear the level */
@@ -131,6 +163,8 @@ export interface Sentry { tiles: Vec[]; phase: number; len: number }
 
 export interface Sweep extends Required<Omit<SweepDef, "gaps">> { gaps: number[][] }
 
+export type Safe = Required<SafeDef>;
+
 export interface Level {
   def: LevelDef;
   w: number; h: number;
@@ -145,6 +179,7 @@ export interface Level {
   items: Item[];
   sentries: Sentry[];
   sweeps: Sweep[];
+  safes: Safe[];
   beat: number;
   survive: number;
   need: number;

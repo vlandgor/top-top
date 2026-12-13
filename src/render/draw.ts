@@ -2,7 +2,7 @@ import type { Boot, Level, Run, Vec } from "../core/types";
 import { COUNTDOWN_S, M, matchTickF, PLAYER_COLORS } from "../game/match";
 import { RESPAWN_TICKS } from "../game/room";
 import { nextTileOf } from "../game/rules";
-import { sentryAt, sweepAt } from "../game/hazards";
+import { safeAt, sentryAt, sweepAt } from "../game/hazards";
 import { itemLive } from "../game/rules";
 import { isEndless, RETRY_MS, S, tickF, type SwingAnim } from "../game/session";
 import { BONUS_X, E } from "../game/endless";
@@ -148,9 +148,21 @@ function drawFloor(lv: Level, frac: number, accent: string){
 }
 
 // ---- hazards -----------------------------------------------------------------------------
+const SAFE = "#3dff8f";
 function drawSweeps(lv: Level, beatF: number){
-  if (!lv.sweeps.length) return;
+  if (!lv.sweeps.length && !lv.safes.length) return;
   for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
+    // a safe zone: green while it holds, blinking in its last beat; nothing red shows through
+    if (lv.safes.length) {
+      const z = safeAt(lv, x, y, Math.floor(beatF)), soft = safeAt(lv, x, y, beatF);
+      if (z.safe) {
+        const blink = soft.left < 1 ? 0.45 + 0.55 * Math.abs(Math.sin(F.now * 12)) : 1;
+        panel(x, y, rgba(SAFE, 0.55 * blink), L.s * 0.35, 0.1);
+        outline(x, y, rgba(SAFE, 0.9 * blink), 2, 0.06);
+        continue;
+      }
+      if (soft.soon > 0) outline(x, y, rgba(SAFE, 0.2 + 0.5 * soft.soon), 1.5, 0.06, [L.s * 0.1, L.s * 0.07]);
+    }
     let warn = 0, lethal = false;
     for (const sw of lv.sweeps) {
       // logic is per whole beat; drawing uses the whole beat too, so what you see is what kills

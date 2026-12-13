@@ -42,6 +42,23 @@ them, so whatever the solver proves, a player can do.
   glows for `warn` beats, then is lethal for `lethal` beats (default 1). Sweeps can repeat,
   and leave **gaps** (safe columns, rows or diagonal channels) that can change every pass.
 
+### Safe zones
+
+The opposite of a sweep: tiles that turn **green** for a while, and no sweep can hurt anyone
+standing on them (sentries still can). Timed like a sweep (`start`, `every`, `count`), shown as
+a faint dashed outline for `warn` beats first, then green for `last` beats, blinking in the last
+one. Shapes: a **pad** (a block, 2×1 by default), **rows** / **columns** (n of them, `spacing`
+apart), a **cross** (the row and column through a point) and **random** (a block somewhere new
+each pass); a pad, rows and columns can `move` each pass. They let a level use events that cover
+the whole board, like rings, and still be fair (`SafeDef` in `core/types.ts`, `safeAt` in
+`game/hazards.ts`).
+
+### Top Top Lab
+
+A level workshop outside the game (`tools/lab/`, see its README): a library of named events,
+the levels built from them, the solver's check, and an export of all levels as LevelDefs. It
+runs the game's own rules, so the game never needs a build to try a timing change.
+
 ### Event sandbox (dev builds)
 
 Settings → **Developer** → **Event sandbox** (`src/ui/sandbox.ts`): a live board for trying grid

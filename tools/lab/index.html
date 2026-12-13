@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Top Top Lab</title>
+<meta name="claude:search" content="A desktop level workshop for the puzzle-arcade game Top Top. One room holds a library of named grid events, each tried alone on a live board and saved with its numbers; the other holds the game's levels, built from those events, shown on a timeline, checked by the game's solver and exported together as level data to paste into the game. Dark LED dance-floor look, like a rhythm game level editor.">
+<style>
+/* VOICE: a quiet dev tool on a game's dark LED floor. IDEA: a workbench, list | live board | inspector.
+   PICTURE: the live board. COLOUR: the game's own night, teal for you and actions, red for hazards.
+   TYPE: system sans, mono for scripts. LAYOUT: three columns for a PC screen, header with rooms and transport. */
+:root{color-scheme:dark;--bg:#05080a;--panel:#0a1113;--edge:#16262a;--teal:#19e3c8;--red:#ff3b4e;--text:#cfe9e5;--dim:#71908b}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--edge);border-radius:7px;padding:5px 10px;cursor:pointer}
+button:hover:not(:disabled){border-color:#2b474d}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+button:disabled{opacity:.4;cursor:default}
+button.on,button.pri{border-color:var(--teal);color:var(--teal)}
+button.pri{background:rgba(25,227,200,.1)}
+button.warn{color:#ff8a95}
+button.ok{border-color:rgba(25,227,200,.6);color:var(--teal)}
+button.no{border-color:rgba(255,59,78,.6);color:#ff8a95}
+#app{display:grid;grid-template-columns:260px minmax(0,1fr) 390px;grid-template-rows:auto minmax(0,1fr);height:100%}
+header{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--edge)}
+header h1{font-size:13px;margin:0 8px 0 0;color:var(--teal);letter-spacing:.05em;white-space:nowrap}
+.rooms{display:flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.rooms button{border:0;border-radius:0;padding:6px 16px}
+.rooms button.on{background:rgba(25,227,200,.12)}
+#clock{flex:1;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;padding-left:8px}
+#clock.hit{color:var(--red)}
+header .tr button{min-width:40px}
+#list{border-right:1px solid var(--edge);overflow:auto;padding:4px 10px 20px}
+.it{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;width:100%;text-align:left;margin-top:4px;padding:7px 9px}
+.it b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it small{flex-basis:100%;color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it.sel{border-color:var(--teal);background:rgba(25,227,200,.08)}
+.bd{font-style:normal;font-size:12px;color:var(--dim)}
+.bd.ok{color:var(--teal)}.bd.no{color:var(--red)}
+#mid{display:flex;flex-direction:column;min-height:0;padding:10px;gap:6px}
+#stage{flex:1;min-height:200px;position:relative;touch-action:none;user-select:none}
+#board{position:absolute;inset:0;width:100%;height:100%}
+#tl{width:100%;display:block;cursor:pointer}
+.tlcap{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--dim);font-size:12px}
+.tlcap button{padding:1px 8px;font-size:12px}
+#panel{border-left:1px solid var(--edge);overflow:auto;padding:4px 14px 24px}
+nav{position:sticky;top:0;background:var(--bg);display:flex;gap:4px;padding:8px 0;z-index:1}
+nav button{flex:1}
+h2{font-size:18px;margin:12px 0 4px}
+h3{font-size:12px;color:var(--dim);margin:16px 0 6px;font-weight:600}
+h3 small{font-weight:400;margin-left:4px}
+h4{margin:10px 0 4px;font-size:12px;color:var(--dim)}
+.dirty{font-size:11px;color:#ffc94d;font-weight:500;vertical-align:middle;margin-left:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.ch{grid-column:1/-1;display:flex;align-items:center;gap:8px}.ch>span{color:var(--dim);font-size:12px;flex:none;width:52px}
+.seg{display:flex;flex-wrap:wrap;gap:3px}.seg button{padding:3px 8px;font-size:12px}
+.st{display:flex;align-items:center;gap:4px}
+.st span{flex:1;color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st button{padding:0;width:26px;height:26px}
+.st b{min-width:36px;text-align:center;font-variant-numeric:tabular-nums}
+.name{display:flex;align-items:center;gap:8px;margin:10px 0 8px}
+.name span{color:var(--dim);font-size:12px;flex:none}
+.name .short{width:80px;flex:none}
+input,textarea{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--edge);border-radius:7px;padding:6px 8px;width:100%}
+textarea{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}
+.evs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.evs li{border:1px solid var(--edge);border-radius:8px;background:var(--panel)}
+.evs li.open{border-color:rgba(25,227,200,.45)}
+.evs li.off{opacity:.5}
+.evs li.solo{box-shadow:0 0 0 1px var(--teal)}
+.row{display:flex;align-items:center;gap:8px;padding:7px 8px;cursor:pointer}
+.row b{white-space:nowrap}
+.row small{flex:1;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row em{font-style:normal;color:var(--dim);padding:0 6px;font-size:17px;line-height:1}
+.row em:hover{color:#ff8a95}
+.sw{width:14px;height:14px;border-radius:4px;border:2px solid var(--c);background:var(--c);flex:none}
+li.off .sw{background:transparent}
+.det{padding:0 8px 10px}
+.about{color:var(--dim);font-size:12px;margin:0 0 8px}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.acts .wide{flex:1}
+.muted{color:var(--dim);font-size:12px}
+.saveas{display:flex;gap:6px;margin-top:8px}
+.saveas input{flex:1}.saveas button{white-space:nowrap;padding:5px 8px}
+.code,code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--teal);overflow-wrap:anywhere}
+.code{margin:8px 0 0}
+.add{width:100%;margin-top:8px;border-style:dashed}
+.cat{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.cat button{text-align:left;display:flex;gap:8px;align-items:baseline}
+.cat small{color:var(--dim)}
+.cat button.safe b{color:#3dff8f}
+.hint{color:var(--dim);font-size:12px;margin:4px 0 8px}
+.note{font-size:12px;margin:8px 0}
+.bad{color:#ff8a95}
+.err{color:var(--red);font-size:12px;margin:6px 0}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:10;padding:20px}
+#dlg[hidden]{display:none}
+#dlgBody{background:var(--bg);border:1px solid var(--edge);border-radius:12px;padding:6px 18px 18px;width:min(760px,100%);max-height:90vh;overflow:auto}
+@media (max-width:1000px){
+  #app{grid-template-columns:1fr;grid-template-rows:auto auto auto auto;height:auto}
+  #list{border:0;max-height:220px}
+  #stage{flex:none;height:50vh}
+  #panel{border:0;border-top:1px solid var(--edge)}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>TOP TOP LAB</h1>
+    <div class="rooms"><button data-room="events">Events</button><button data-room="levels">Levels</button></div>
+    <span id="clock"></span>
+    <span class="tr">
+      <button id="bPlay" title="Pause (Space)">❚❚</button>
+      <button id="bRestart" title="Restart (R)">↺</button>
+      <button id="bSpeed" title="Speed">1×</button>
+      <button id="bGod" title="God mode: count hits instead of starting over">God</button>
+    </span>
+    <button id="bBackup" title="Copy or restore everything">Backup</button>
+  </header>
+  <aside id="list"></aside>
+  <section id="mid">
+    <div id="stage"><canvas id="board"></canvas></div>
+    <canvas id="tl"></canvas>
+    <div class="tlcap"><span>A / D: left / right boot · Space: pause · R: restart · click the timeline to start from that beat</span><button id="bFrom">start: beat 0</button></div>
+  </section>
+  <aside id="panel"></aside>
+</div>
+<div id="dlg" hidden><div id="dlgBody"></div></div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

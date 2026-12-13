@@ -1,4 +1,4 @@
-import type { Level, Sentry, Sweep, SweepDir, Vec } from "../core/types";
+import type { Level, Safe, Sentry, Sweep, SweepDir, Vec } from "../core/types";
 
 // HAZARDS — where danger is at any moment. Pure functions of the level and the beat, so the
 // patterns are exactly the same on every attempt.
@@ -146,6 +146,72 @@ export function sweepAt(sw: Sweep, x: number, y: number, beat: number, w: number
   return best;
 }
 
+// ---- safe zones: green tiles no sweep can hurt ---------------------------------------------
+const wrap = (v: number, n: number) => ((v % n) + n) % n;
+/** whether this pass of the zone covers this tile */
+function safeCovers(z: Safe, cycle: number, x: number, y: number, w: number, h: number): boolean {
+  const mv = cycle * z.move;
+  switch (z.shape) {
+    case "pad": {
+      const px = wrap((z.x < 0 ? Math.floor((w - z.w) / 2) : z.x) + mv, Math.max(1, w - z.w + 1));
+      const py = z.y < 0 ? Math.floor((h - z.h) / 2) : Math.min(z.y, h - z.h);
+      return x >= px && x < px + z.w && y >= py && y < py + z.h;
+    }
+    case "rows": case "columns": {
+      const rows = z.shape === "rows", span = rows ? h : w, c = rows ? y : x;
+      const first = (rows ? z.y : z.x) < 0 ? Math.floor(span / 2) : (rows ? z.y : z.x);
+      for (let k = 0; k < z.n; k++) if (wrap(first + mv + k * z.spacing, span) === c) return true;
+      return false;
+    }
+    case "cross": {
+      const cx = z.x < 0 ? Math.floor((w - 1) / 2) : z.x, cy = z.y < 0 ? Math.floor((h - 1) / 2) : z.y;
+      return x === cx || y === cy;
+    }
+    case "random": {
+      const px = Math.floor(hash(z.seed, cycle, 7) * (w - z.w + 1)), py = Math.floor(hash(z.seed, cycle, 9) * (h - z.h + 1));
+      return x >= px && x < px + z.w && y >= py && y < py + z.h;
+    }
+  }
+}
+
+export interface SafeState {
+  /** green now: no sweep can hurt this tile */
+  safe: boolean;
+  /** 0..1 as it is about to turn green (faint outline), 0 otherwise */
+  soon: number;
+  /** beats of green left, for the blink before it goes */
+  left: number;
+}
+const UNSAFE: SafeState = { safe: false, soon: 0, left: 0 };
+
+/** state of one tile for one zone at a (fractional) beat */
+export function safeZoneAt(z: Safe, x: number, y: number, beat: number, w: number, h: number): SafeState {
+  const base = beat - z.start;
+  if (base < -z.warn) return UNSAFE;
+  const c0 = z.every ? Math.floor(base / z.every) : 0;
+  let best = UNSAFE;
+  for (let c = c0 - 1; c <= c0 + 1; c++) {
+    if (c < 0 || c >= z.count) continue;
+    const on = z.start + c * z.every;
+    if (beat < on - z.warn || beat >= on + z.last) continue;
+    if (!safeCovers(z, c, x, y, w, h)) continue;
+    if (beat >= on) return { safe: true, soon: 0, left: on + z.last - beat };
+    const k = z.warn ? 1 - (on - beat) / z.warn : 1;
+    if (k > best.soon) best = { safe: false, soon: k, left: 0 };
+  }
+  return best;
+}
+/** a tile across every zone of the level */
+export function safeAt(lv: Level, x: number, y: number, beat: number): SafeState {
+  let best = UNSAFE;
+  for (const z of lv.safes) {
+    const s = safeZoneAt(z, x, y, beat, lv.w, lv.h);
+    if (s.safe && (!best.safe || s.left > best.left)) best = s;
+    else if (!best.safe && s.soon > best.soon) best = s;
+  }
+  return best;
+}
+
 // Danger depends only on the level and the beat, so each beat's map of deadly tiles is worked
 // out once and kept (1 = sentry, 2 = sweep). The solver asks millions of times; this makes
 // every ask after the first a lookup.
@@ -157,6 +223,9 @@ function dangerMap(lv: Level, b: number): Uint8Array {
     m = new Uint8Array(lv.w * lv.h);
     for (const sw of lv.sweeps) for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++)
       if (sweepAt(sw, x, y, b, lv.w, lv.h).lethal) m[y * lv.w + x] = 2;
+    // green tiles are safe from sweeps (sentries, set below, still hit)
+    if (lv.safes.length) for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++)
+      if (m[y * lv.w + x] === 2 && safeAt(lv, x, y, b).safe) m[y * lv.w + x] = 0;
     for (const s of lv.sentries) for (let k = 0; k < s.len; k++) { const p = sentryAt(s, b - k); m[p.y * lv.w + p.x] = 1; }
     byBeat.set(b, m);
   }
