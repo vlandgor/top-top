@@ -56,7 +56,7 @@ function loadLevels(): LabLevel[] {
 function save(){
   store.set(KEY_LIB, libraryScript(lib));
   store.set(KEY_LVS, JSON.stringify(levels.map(l => levelScript(l, lib))));
-  store.set(KEY_UI, JSON.stringify({ room, evSel, lvSel, evBoard }));
+  store.set(KEY_UI, JSON.stringify({ room, evSel, lvSel, evBoard, folded, lvFilter }));
 }
 
 // ---- where we are ------------------------------------------------------------------------
@@ -154,8 +154,12 @@ function tap(who: Boot){
   if (!doPress(who)) queued = who;
 }
 
+/** a level that still needs its goal or lights can't be played yet */
+const blocked = () => room === "levels" && !!missing(cur());
+
 function step(dt: number){
   now += dt;
+  if (blocked()) { if (run.status === "won") run.status = "play"; return; }
   if (run.status === "dead") {
     if (!deadAt) { deadAt = now; best = Math.max(best, run.tick); }
     else if (now - deadAt > 0.6) restart();
@@ -311,6 +315,7 @@ function drawBoard(cv: HTMLCanvasElement){
     ctx.fillStyle = rgba(accent, 0.9); ctx.font = "600 12px ui-sans-serif,system-ui,sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
     ctx.fillText(TOOL_HINT[tool], 6, 6);
   }
+  else if (blocked()) banner(cur().mode === "destination" ? "Place a goal to play" : "Place lights to play", accent);
   else if (paused) banner("Paused · Space to go", C.text);
 }
 
@@ -363,10 +368,10 @@ function place(t: [number, number]){
     if (onStart || same(lv.goal)) return;
     const i = lv.lights.findIndex(same);
     if (i >= 0) lv.lights.splice(i, 1);
-    else if (lv.mode === "sequence" && lv.lights.length >= 9) { note = `<span class="bad">Sequence has 9 lights at most.</span>`; render(); return; }
+    else if (lv.mode === "sequence" && lv.lights.length >= 9) { toast("Sequence has 9 lights at most", { bad: true }); return; }
     else lv.lights.push([x, y]);
   } else if (tool === "erase") { lv.lights = lv.lights.filter(p => !same(p)); if (same(lv.goal)) lv.goal = null; }
-  note = ""; changed();
+  changed();
 }
 
 // ---- the timeline ----------------------------------------------------------------------------
@@ -443,8 +448,22 @@ function check(lv: LabLevel, cool = 2): Check {
 const known = (lv: LabLevel, cool = 2) => checks.get(checkKey(lv, cool));
 
 // ---- the side lists and the panel ------------------------------------------------------------
-let tab: "edit" | "script" | "check" = "edit";
-let open = -1, adding = false, note = "", saveName = "";
+type LvTab = "level" | "events" | "script" | "check";
+let tab: LvTab = "level";
+let open = -1, saveName = "";
+/** problems from the last Apply of a script or the library text, shown under it */
+let applyNote = "";
+/** levels list: which mode it shows ("all" = every mode, grouped) and the search text */
+let lvFilter: LabMode | "all" = "all", lvSearch = "", evSearch = "";
+/** collapsed sections, by id; remembered between visits */
+let folded: Record<string, boolean> = { "ev.board": true, "ev.text": true };
+try { const u = JSON.parse(store.get(KEY_UI) || "null"); if (u?.folded) folded = { ...folded, ...u.folded }; if (u?.lvFilter) lvFilter = u.lvFilter; } catch { /* */ }
+
+/** a section with a header that folds it away */
+function section(id: string, title: string, body: string, extra = ""){
+  const f = !!folded[id];
+  return `<section class="sec${f ? " folded" : ""}"><header data-fold="${id}"><i>${f ? "▸" : "▾"}</i><b>${title}</b>${extra ? `<span class="x">${extra}</span>` : ""}</header>${f ? "" : `<div class="body">${body}</div>`}</section>`;
+}
 
 /** a setting's control: a row of words for a choice, a stepper for a number */
 function control(id: string, k: Kind, key: string, label: string, v: number){
@@ -466,24 +485,106 @@ function summary(e: Ev){
 }
 /** which levels use a library name (directly) */
 const usedBy = (name: string) => levels.filter(l => l.events.some(e => e.use === name)).map(l => l.name);
+const matches = (q: string, ...texts: string[]) => !q || texts.some(t => t.toLowerCase().includes(q.toLowerCase()));
 
 function render(){
   document.body.dataset.in = room;
   document.querySelectorAll<HTMLElement>(".rooms [data-room]").forEach(b => b.classList.toggle("on", b.dataset.room === room));
+  const listScroll = $("listBody")?.scrollTop ?? 0, panelScroll = $("panel").scrollTop;
   $("list").innerHTML = room === "events" ? eventList() : levelList();
   $("panel").innerHTML = (buildError ? `<p class="err">${esc(buildError)}</p>` : "") + (room === "events" ? eventPanel() : levelPanel());
+  if ($("listBody")) $("listBody").scrollTop = listScroll;
+  $("panel").scrollTop = panelScroll;
   wire();
   syncBar();
 }
 
+// ---- dialogs: confirm, pick, toast -------------------------------------------------------------
+let dlgDone: ((v: string | null) => void) | null = null;
+function showDialog(html: string, wide = false){
+  $("dlgBody").innerHTML = html; $("dlgBody").classList.toggle("wide", wide); $("dlg").hidden = false;
+  $("dlgBody").querySelectorAll<HTMLElement>("[data-close]").forEach(b => b.onclick = () => closeDialog(null));
+}
+function closeDialog(v: string | null){
+  $("dlg").hidden = true;
+  const d = dlgDone; dlgDone = null; d?.(v);
+}
+/** ask before doing something that can't be taken back easily. Enter = yes, Esc = no */
+function ask(title: string, text: string, yes: string, danger = true): Promise<boolean> {
+  return new Promise(res => {
+    showDialog(`<h2>${esc(title)}</h2><p>${text}</p><div class="acts end"><button data-close>Cancel</button><button id="dlgYes" class="${danger ? "danger" : "pri"}">${esc(yes)}</button></div>`);
+    dlgDone = v => res(v === "yes");
+    $("dlgYes").onclick = () => closeDialog("yes");
+    $("dlgYes").focus();
+  });
+}
+/** a short message at the bottom; `undo` adds an Undo button */
+let toastTimer = 0;
+function toast(msg: string, opts: { bad?: boolean; undo?: boolean } = {}){
+  const t = $("toast");
+  t.innerHTML = `<span>${msg}</span>${opts.undo ? `<button id="toastUndo">Undo</button>` : ""}`;
+  t.className = "show" + (opts.bad ? " bad" : "");
+  const u = document.getElementById("toastUndo"); if (u) u.onclick = () => { undo(); t.className = ""; };
+  clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.className = ""; }, opts.undo ? 5000 : 2200);
+}
+/** pick an event from the library to add to the level: a searchable list */
+function pickEvent(){
+  const row = (name: string, sub: string, safe = false) => `<button class="pick${safe ? " safe" : ""}" data-pick="${esc(name)}"><b>${esc(name)}</b><small>${esc(sub)}</small></button>`;
+  const html = () => {
+    const q = ($<HTMLInputElement>("pickQ")?.value || "").trim();
+    const yours = lib.filter(e => matches(q, e.name, e.base, e.note || ""));
+    const danger = KINDS.filter(k => !k.safe && matches(q, k.id, k.about)), safe = KINDS.filter(k => k.safe && matches(q, k.id, k.about));
+    return (yours.length ? `<h4>Your events</h4>` + yours.map(e => row(e.name, `${e.base}${e.note ? " · " + e.note : ""}`, resolve(e.name, lib)?.kind.safe)).join("") : "")
+      + (danger.length ? `<h4>Danger</h4>` + danger.map(k => row(k.id, k.about)).join("") : "")
+      + (safe.length ? `<h4>Safe</h4>` + safe.map(k => row(k.id, k.about, true)).join("") : "")
+      || `<p class="hint">Nothing matches.</p>`;
+  };
+  showDialog(`<h2>Add an event to “${esc(cur().name)}”</h2><input id="pickQ" placeholder="Search events…" autocomplete="off"><div id="pickList" class="picklist">${html()}</div><div class="acts end"><button data-close>Close</button></div>`);
+  const bindRows = () => $("pickList").querySelectorAll<HTMLElement>("[data-pick]").forEach(b => b.onclick = () => {
+    const lv = cur();
+    lv.events.push({ use: b.dataset.pick!, p: {}, on: true });
+    open = lv.events.length - 1; tab = "events";
+    closeDialog(null); changed(); toast(`Added ${esc(b.dataset.pick!)}`, { undo: true });
+  });
+  const q = $<HTMLInputElement>("pickQ");
+  q.oninput = () => { $("pickList").innerHTML = html(); bindRows(); };
+  bindRows(); setTimeout(() => q.focus(), 0);
+}
+
+// ---- undo: every change to the library or the levels can be taken back ------------------------
+const snapNow = () => JSON.stringify({ lib: libraryScript(lib), levels: levels.map(l => levelScript(l, lib)), lvSel });
+let snapCur = snapNow(), undoStack: string[] = [], redoStack: string[] = [], lastSnapAt = 0, lastKey = "";
+/** called after every change. Many quick changes to the same setting (a stepper held down or
+ *  clicked fast) are kept as one step */
+function remember(key = ""){
+  const s = snapNow();
+  if (s === snapCur) return;
+  const t = performance.now();
+  if (!key || key !== lastKey || t - lastSnapAt > 1500) { undoStack.push(snapCur); if (undoStack.length > 100) undoStack.shift(); }
+  lastSnapAt = t; lastKey = key; snapCur = s; redoStack = [];
+}
+function restoreSnap(s: string){
+  const d = JSON.parse(s);
+  lib = parseLibrary(d.lib).lib;
+  levels = d.levels.map((t: string) => parseLevelScript(t, lib).lv);
+  lvSel = clamp(d.lvSel ?? lvSel, 0, levels.length - 1);
+  if (!resolve(evSel, lib)) evSel = lib[0]?.name || "wave";
+  draft = draftOf(evSel); snapCur = s; lastKey = "";
+  open = -1; solo = -1; save(); build(); render();
+}
+function undo(){ if (!undoStack.length) { toast("Nothing to undo"); return; } redoStack.push(snapCur); restoreSnap(undoStack.pop()!); toast("Undone"); }
+function redo(){ if (!redoStack.length) { toast("Nothing to redo"); return; } undoStack.push(snapCur); restoreSnap(redoStack.pop()!); toast("Redone"); }
+
 // ---- Events room -------------------------------------------------------------------------
 function eventList(){
-  const item = (name: string, sub: string) => `<button class="it${name === evSel ? " sel" : ""}" data-ev="${esc(name)}"><b>${esc(name)}</b><small>${esc(sub)}</small></button>`;
-  let h = `<h3>Your events <small>${lib.length}</small></h3>`;
-  h += lib.length ? lib.map(e => item(e.name, `${e.base}${e.note ? " · " + e.note : ""}`)).join("") : `<p class="hint">None yet: open a built-in, tune it, Save as.</p>`;
-  h += `<h3>Danger</h3>` + KINDS.filter(k => !k.safe).map(k => item(k.id, k.about)).join("");
-  h += `<h3>Safe</h3>` + KINDS.filter(k => k.safe).map(k => item(k.id, k.about)).join("");
-  return h;
+  const item = (name: string, sub: string, uses = 0) => `<button class="it${name === evSel ? " sel" : ""}" data-ev="${esc(name)}"><b>${esc(name)}</b>${uses ? `<i class="bd" title="used in ${uses} level${uses > 1 ? "s" : ""}">${uses}</i>` : ""}<small>${esc(sub)}</small></button>`;
+  const yours = lib.filter(e => matches(evSearch, e.name, e.base, e.note || ""));
+  const danger = KINDS.filter(k => !k.safe && matches(evSearch, k.id, k.about)), safe = KINDS.filter(k => k.safe && matches(evSearch, k.id, k.about));
+  let h = `<div class="lhead"><input id="evQ" placeholder="Search events…" value="${esc(evSearch)}" autocomplete="off"></div><div id="listBody" class="lbody">`;
+  h += section("l.yours", "Your events", yours.length ? yours.map(e => item(e.name, `${e.base}${e.note ? " · " + e.note : ""}`, usedBy(e.name).length)).join("") : `<p class="hint">${lib.length ? "Nothing matches." : "None yet: open a built-in, tune it, Save as."}</p>`, String(yours.length));
+  h += section("l.danger", "Danger", danger.map(k => item(k.id, k.about, usedBy(k.id).length)).join("") || `<p class="hint">Nothing matches.</p>`, String(danger.length));
+  h += section("l.safe", "Safe", safe.map(k => item(k.id, k.about, usedBy(k.id).length)).join("") || `<p class="hint">Nothing matches.</p>`, String(safe.length));
+  return h + `</div>`;
 }
 
 function eventPanel(){
@@ -491,113 +592,129 @@ function eventPanel(){
   const r = resolve(draft.base, lib);
   if (!r) return `<p class="err">"${esc(draft.base)}" is missing from the library.</p>`;
   const p = { ...r.p, ...draft.p }, dirty = draftDirty();
-  let h = `<h2>${esc(evSel)}${dirty ? ` <span class="dirty">changed</span>` : ""}</h2>`;
-  h += `<p class="about">${own ? `Based on <b>${esc(own.base)}</b> (${esc(r.chain.join(" → "))}): ` : "Built in: "}${esc(r.kind.about)}</p>`;
-  h += `<div class="grid">` + r.kind.params.filter(q => shows(q, p)).map(q => control(`d.${q.k}`, r.kind, q.k, q.k + (draft.p[q.k] !== undefined && draft.p[q.k] !== r.p[q.k] ? "*" : ""), p[q.k] ?? 0)).join("") + `</div>`;
-  h += `<p class="code">${esc(evSel)} = ${esc(draft.base)}${Object.entries(draft.p).map(([k, v]) => ` ${k}=${showValue(r.kind, k, v)}`).join("")}</p>`;
-  if (own) h += `<div class="name"><span>Note</span><input id="evNote" value="${esc(draft.note)}" placeholder="what it is for"></div>`;
-  h += `<div class="acts">`;
-  if (own) h += `<button id="evSave" class="${dirty ? "pri" : ""}"${dirty ? "" : " disabled"}>Save</button>`;
-  h += `<button id="evRevert"${dirty ? "" : " disabled"}>Revert</button></div>`;
-  h += `<div class="saveas"><input id="saveName" placeholder="new name, e.g. fastRipple" value="${esc(saveName)}"><button id="evSaveAs">Save as</button>${own ? `<button id="evRename">Rename</button>` : ""}</div>`;
+  let h = `<div class="phead"><h2>${esc(evSel)}${dirty ? ` <span class="dirty">unsaved</span>` : ""}</h2><p class="about">${own ? `Your event, based on <b>${esc(own.base)}</b>. ` : `Built in${r.kind.safe ? ", safe" : ""}. `}${esc(r.kind.about)}</p></div>`;
+  // settings
+  let s = `<div class="grid">` + r.kind.params.filter(q => shows(q, p)).map(q => control(`d.${q.k}`, r.kind, q.k, q.k + (draft.p[q.k] !== undefined && draft.p[q.k] !== r.p[q.k] ? "*" : ""), p[q.k] ?? 0)).join("") + `</div>`;
+  s += `<p class="code">${esc(evSel)} = ${esc(draft.base)}${Object.entries(draft.p).map(([k, v]) => ` ${k}=${showValue(r.kind, k, v)}`).join("")}</p>`;
+  s += `<div class="acts">${own ? `<button id="evSave" class="${dirty ? "pri" : ""}"${dirty ? "" : " disabled"}>Save</button>` : ""}<button id="evRevert"${dirty ? "" : " disabled"}>Revert</button></div>`;
+  h += section("ev.set", "Settings", s, "* = changed");
+  // save, rename, delete
+  let sv = own ? `<div class="name"><span>Note</span><input id="evNote" value="${esc(draft.note)}" placeholder="what it is for"></div>` : "";
+  sv += `<div class="saveas"><input id="saveName" placeholder="${own ? "new name" : "name it, e.g. fastRipple"}" value="${esc(saveName)}"><button id="evSaveAs" class="${own ? "" : "pri"}">Save as new</button>${own ? `<button id="evRename">Rename</button>` : ""}</div>`;
   if (own) {
     const used = usedBy(evSel);
-    h += `<div class="acts"><button id="evDel" class="warn">Delete</button><small class="muted">${used.length ? "Used in " + used.map(esc).join(", ") : "Not used in any level"}</small></div>`;
+    sv += `<div class="acts"><button id="evDel" class="warn">Delete…</button><small class="muted">${used.length ? "Used in " + used.map(esc).join(", ") : "Not used in any level"}</small></div>`;
   }
-  h += `<div class="acts"><button id="evUse" class="pri">Add to “${esc(cur().name)}”</button></div>`;
-  if (note) h += `<p class="note">${note}</p>`;
-  h += `<h3>Try-out board</h3><div class="grid">${stepper("b.w", "Width", evBoard.w)}${stepper("b.h", "Height", evBoard.h)}${stepper("b.beat", "Ticks a beat", evBoard.beat, "4 = 120 bpm")}${stepper("b.loop", "Loop (beats)", evBoard.loop)}</div>`;
-  h += `<h3>Library as text</h3><p class="hint"><code>name = base key=value …   # note</code></p><textarea id="libText" spellcheck="false" rows="7">${esc(libraryScript(lib))}</textarea>`;
-  h += `<div class="acts"><button id="libApply">Apply text</button><button id="libCopy">Copy</button></div>`;
+  h += section("ev.save", own ? "Name & library" : "Save to your library", sv);
+  // use in a level
+  const opts = levels.map((l, i) => `<option value="${i}"${i === lvSel ? " selected" : ""}>${esc(modeInfo(l.mode).name)} · ${esc(l.name)}</option>`).join("");
+  h += section("ev.use", "Use in a level", `<div class="saveas"><select id="evTo">${opts}</select><button id="evUse" class="pri">Add</button></div><p class="hint">${dirty && own ? "Adds it as saved: save first to include your changes." : dirty ? "Your changes go with it, for that level only." : ""}</p>`);
+  h += section("ev.board", "Try-out board", `<div class="grid">${stepper("b.w", "Width", evBoard.w)}${stepper("b.h", "Height", evBoard.h)}${stepper("b.beat", "Ticks a beat", evBoard.beat, "4 = 120 bpm")}${stepper("b.loop", "Loop (beats)", evBoard.loop)}</div>`);
+  h += section("ev.text", "Library as text", `<p class="hint"><code>name = base key=value …   # note</code></p><textarea id="libText" spellcheck="false" rows="8">${esc(libraryScript(lib))}</textarea>${applyNote ? `<p class="note">${applyNote}</p>` : ""}<div class="acts"><button id="libApply">Apply…</button><button id="libCopy">Copy</button></div>`);
   return h;
 }
 
-function openEvent(name: string){
-  evSel = name; draft = draftOf(name); saveName = ""; note = ""; from = 0; solo = -1;
+async function openEvent(name: string){
+  if (name === evSel) return;
+  if (draftDirty() && !(await ask("Leave unsaved changes?", `Your changes to <b>${esc(evSel)}</b> aren't saved.`, "Discard changes"))) return;
+  evSel = name; draft = draftOf(name); saveName = ""; applyNote = ""; from = 0; solo = -1;
   save(); build(); render();
 }
 
 // ---- Levels room -------------------------------------------------------------------------
+function levelRow(l: LabLevel, i: number, n: number){
+  const c = known(l), need = missing(l);
+  const badge = need ? `<i class="bd no" title="${esc(need)}">!</i>` : !c ? `<i class="bd" title="not checked yet">?</i>` : c.actions ? `<i class="bd ok" title="clearable at 250 ms, ${c.presses} presses">✓</i>` : `<i class="bd no" title="not clearable at 250 ms">✗</i>`;
+  const what = l.mode === "survival" ? `${l.survive} beats` : l.mode === "destination" ? "goal" : `${placed(l).lights.length} lights`;
+  return `<button class="it${i === lvSel ? " sel" : ""}" data-lv="${i}" style="--m:${ACCENT[l.mode]}"><b>${n}. ${esc(l.name)}</b>${badge}<small>${esc(l.id || "no id")} · ${l.w}×${l.h} · ${what} · ${l.events.length} ev</small></button>`;
+}
 function levelList(){
-  let h = "";
+  const count = (m: LabMode) => levels.filter(l => l.mode === m).length;
+  let h = `<div class="lhead"><div class="chips"><button data-filter="all" class="${lvFilter === "all" ? "on" : ""}">All <small>${levels.length}</small></button>`
+    + MODES.map(m => `<button data-filter="${m.id}" class="${lvFilter === m.id ? "on" : ""}" style="--m:${ACCENT[m.id]}">${m.name.split(" ")[0]} <small>${count(m.id)}</small></button>`).join("") + `</div>`
+    + `<input id="lvQ" placeholder="Search levels…" value="${esc(lvSearch)}" autocomplete="off"></div><div id="listBody" class="lbody">`;
   for (const m of MODES) {
+    if (lvFilter !== "all" && lvFilter !== m.id) continue;
     const inMode = levels.map((l, i) => [l, i] as const).filter(([l]) => l.mode === m.id);
-    if (!inMode.length) continue;
-    h += `<h3 style="color:${ACCENT[m.id]}">${m.name} <small>${inMode.length}</small></h3>`;
-    h += inMode.map(([l, i], n) => {
-      const c = known(l), need = missing(l);
-      const badge = need ? `<i class="bd no" title="${esc(need)}">!</i>` : !c ? `<i class="bd">?</i>` : c.actions ? `<i class="bd ok" title="clearable at 250 ms, ${c.presses} presses">✓</i>` : `<i class="bd no" title="not clearable at 250 ms">✗</i>`;
-      const what = l.mode === "survival" ? `${l.survive} beats` : l.mode === "destination" ? "goal" : `${placed(l).lights.length} lights`;
-      return `<button class="it${i === lvSel ? " sel" : ""}" data-lv="${i}"><b>${n + 1}. ${esc(l.name)}</b>${badge}<small>${esc(l.id || "no id")} · ${l.w}×${l.h} · ${what} · ${l.events.length} events</small></button>`;
-    }).join("");
+    const shown = inMode.map(([l, i], n) => [l, i, n + 1] as const).filter(([l]) => matches(lvSearch, l.name, l.id));
+    const body = shown.length ? shown.map(([l, i, n]) => levelRow(l, i, n)).join("") : `<p class="hint">${inMode.length ? "Nothing matches." : "No levels yet."}</p>`;
+    h += lvFilter === "all" ? section(`l.${m.id}`, `<span style="color:${ACCENT[m.id]}">${m.name}</span>`, body, String(inMode.length)) : body;
   }
-  h += `<div class="acts"><span class="muted">New</span>${MODES.map(m => `<button data-new="${m.id}" style="color:${ACCENT[m.id]}" title="a new ${m.name} level">${m.name.split(" ")[0]}</button>`).join("")}</div>`;
-  h += `<div class="acts"><button id="lvDup">Duplicate</button><button id="lvUp">↑</button><button id="lvDn">↓</button><button id="lvDel" class="warn">Delete</button></div>`;
-  h += `<div class="acts"><button id="lvExport" class="pri wide">Export all for the game</button></div>`;
+  h += `</div><div class="lfoot"><div class="acts">`
+    + `<button id="lvNew" class="pri" title="a new level${lvFilter === "all" ? "" : " in " + modeInfo(lvFilter).name}">+ New</button>`
+    + `<button id="lvDup" title="duplicate this level">Duplicate</button><button id="lvUp" title="move up in its mode">↑</button><button id="lvDn" title="move down in its mode">↓</button>`
+    + `<button id="lvDel" class="warn" title="delete this level">Delete…</button></div>`
+    + `<button id="lvExport" class="pri wide">Export all for the game</button></div>`;
   return h;
 }
 
 function levelPanel(){
-  let h = `<nav>` + (["edit", "script", "check"] as const).map(t => `<button data-tab="${t}" class="${tab === t ? "on" : ""}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("") + `</nav>`;
-  if (tab === "edit") h += editTab(); else if (tab === "script") h += scriptTab(); else h += checkTab();
+  const lab = cur();
+  let h = `<div class="phead"><h2 style="color:${ACCENT[lab.mode]}">${esc(lab.name)}</h2><p class="about">${esc(modeInfo(lab.mode).name)}: ${esc(modeInfo(lab.mode).rule)}</p></div>`;
+  h += `<nav>` + ([["level", "Level"], ["events", `Events <small>${lab.events.length}</small>`], ["script", "Script"], ["check", "Check"]] as const)
+    .map(([t, label]) => `<button data-tab="${t}" class="${tab === t ? "on" : ""}">${label}</button>`).join("") + `</nav>`;
+  if (tab === "level") h += levelTab(); else if (tab === "events") h += eventsTab(); else if (tab === "script") h += scriptTab(); else h += checkTab();
   return h;
 }
 
-function editTab(){
+function levelTab(){
   const lab = cur();
-  let h = `<div class="name"><span>Name</span><input id="lvName" value="${esc(lab.name)}"><span>Id</span><input id="lvId" class="short" value="${esc(lab.id)}" placeholder="s1"></div>`;
-  h += `<div class="ch"><span>Mode</span><div class="seg">${MODES.map(m => `<button data-mode="${m.id}" class="${lab.mode === m.id ? "on" : ""}" style="${lab.mode === m.id ? `color:${ACCENT[m.id]};border-color:${ACCENT[m.id]}` : ""}">${m.name}</button>`).join("")}</div></div>`;
-  h += `<p class="about">${esc(modeInfo(lab.mode).rule)}</p>`;
+  let basics = `<div class="name"><span>Name</span><input id="lvName" value="${esc(lab.name)}"><span>Id</span><input id="lvId" class="short" value="${esc(lab.id)}" placeholder="d1"></div>`;
+  basics += `<div class="ch"><span>Mode</span><div class="seg">${MODES.map(m => `<button data-mode="${m.id}" class="${lab.mode === m.id ? "on" : ""}" style="${lab.mode === m.id ? `color:${ACCENT[m.id]};border-color:${ACCENT[m.id]}` : ""}">${m.name}</button>`).join("")}</div></div>`;
+  let h = section("lv.basics", "Basics", basics);
+  h += section("lv.board", "Board & time", `<div class="grid">${stepper("w", "Width", lab.w)}${stepper("h", "Height", lab.h)}${stepper("beat", "Ticks a beat", lab.beat, "4 = 120 bpm, 5 = 96, 6 = 80")}${stepper("survive", lab.mode === "survival" ? "Survive (beats)" : "Look ahead", lab.survive, lab.mode === "survival" ? "beats to stay alive" : "no clock in this mode: how far the timeline and the solver look, in beats")}</div>`);
   const tools: Tool[] = ["play", "start", ...(lab.mode === "destination" ? ["goal" as Tool] : []), ...(lab.mode === "collect" || lab.mode === "sequence" ? ["light" as Tool] : []), ...(lab.mode !== "survival" ? ["erase" as Tool] : [])];
-  h += `<div class="ch"><span>Board</span><div class="seg">${tools.map(t => `<button data-tool="${t}" class="${tool === t ? "on" : ""}">${{ play: "Play", start: "Start", goal: "Goal", light: "Light", erase: "Erase" }[t]}</button>`).join("")}</div></div>`;
-  if (lab.mode !== "survival" && placed(lab).lights.length + (placed(lab).goal ? 1 : 0)) h += `<div class="acts"><button id="clearPts">Clear ${lab.mode === "destination" ? "the goal" : "all lights"}</button></div>`;
+  let pl = `<div class="seg tools">${tools.map(t => `<button data-tool="${t}" class="${tool === t ? "on" : ""}">${{ play: "▶ Play", start: "Start", goal: "Goal", light: "Light", erase: "Erase" }[t]}</button>`).join("")}</div>`;
+  pl += `<p class="hint">${tool === "play" ? "Pick a tool, then click the board. A / D still move the boots." : esc(TOOL_HINT[tool])}</p>`;
   const need = missing(lab);
-  if (need) h += `<p class="bad note">${esc(need)}</p>`;
-  if (note) h += `<p class="note">${note}</p>`;
-  h += `<div class="grid">${stepper("w", "Width", lab.w)}${stepper("h", "Height", lab.h)}${stepper("beat", "Ticks a beat", lab.beat, "4 = 120 bpm, 5 = 96, 6 = 80")}${stepper("survive", lab.mode === "survival" ? "Survive (beats)" : "Look ahead", lab.survive, lab.mode === "survival" ? "beats to stay alive" : "no clock in this mode: how far the timeline and the solver look, in beats")}</div>`;
-  h += `<h3>Events <small>click one to tune it here; these numbers are for this level only</small></h3><ul class="evs">`;
+  if (need) pl += `<p class="bad note">${esc(need)}</p>`;
+  if (lab.mode !== "survival" && placed(lab).lights.length + (placed(lab).goal ? 1 : 0)) pl += `<div class="acts"><button id="clearPts" class="warn">Clear ${lab.mode === "destination" ? "the goal" : "all lights"}…</button></div>`;
+  if (lab.mode === "sequence") pl += `<p class="hint">The order you place the lights is their order, up to 9.</p>`;
+  h += section("lv.place", "Start, goal & lights", pl);
+  return h;
+}
+
+function eventsTab(){
+  const lab = cur();
+  let h = `<p class="hint">Click an event to tune it. Its numbers here are for this level only; the dot switches it on and off.</p><ul class="evs">`;
   lab.events.forEach((e, i) => {
     const r = resolve(e.use, lib), col = r?.kind.safe ? C.safe : EVC[i % EVC.length];
     h += `<li class="${open === i ? "open" : ""}${e.on ? "" : " off"}${solo === i ? " solo" : ""}">`
-      + `<div class="row" data-open="${i}"><i class="sw" data-tog="${i}" style="--c:${col}" title="on / off"></i><b>${esc(e.use)}</b><small>${esc(summary(e))}</small><em data-del="${i}" title="remove">×</em></div>`;
+      + `<div class="row" data-open="${i}"><i class="sw" data-tog="${i}" style="--c:${col}" title="on / off"></i><b>${esc(e.use)}</b><small>${esc(summary(e))}</small><span class="caret">${open === i ? "▾" : "▸"}</span></div>`;
     if (open === i && r) {
       const p = { ...r.p, ...e.p };
       h += `<div class="det"><p class="about">${esc(r.chain.join(" → "))}: ${esc(r.kind.about)}</p><div class="grid">`
         + r.kind.params.filter(q => shows(q, p)).map(q => control(`p.${i}.${q.k}`, r.kind, q.k, q.k + (e.p[q.k] !== undefined && e.p[q.k] !== r.p[q.k] ? "*" : ""), p[q.k] ?? 0)).join("") + `</div>`
-        + `<div class="acts"><button data-solo="${i}" class="${solo === i ? "on" : ""}">${solo === i ? "Solo on" : "Solo"}</button><button data-reset="${i}">Reset numbers</button><button data-upev="${i}">↑</button><button data-dnev="${i}">↓</button><button data-dup="${i}">Duplicate</button><button data-goev="${esc(e.use)}">Open in Events</button></div>`
-        + `<p class="code">${esc(evLine(e, lib))}</p></div>`;
+        + `<p class="code">${esc(evLine(e, lib))}</p>`
+        + `<div class="acts"><button data-solo="${i}" class="${solo === i ? "on" : ""}" title="play only this event">${solo === i ? "Solo on" : "Solo"}</button><button data-upev="${i}" title="move up">↑</button><button data-dnev="${i}" title="move down">↓</button><button data-dup="${i}">Duplicate</button><button data-goev="${esc(e.use)}">Open in Events</button></div>`
+        + `<div class="acts"><button data-reset="${i}"${Object.keys(e.p).length ? "" : " disabled"}>Reset numbers…</button><button data-del="${i}" class="warn">Remove…</button></div></div>`;
     }
     h += `</li>`;
   });
-  h += `</ul><button class="add" id="addBtn">${adding ? "Close" : "+ Add event from the library"}</button>`;
-  if (adding) {
-    h += `<div class="cat">`;
-    if (lib.length) h += `<h4>Your events</h4>` + lib.map(e => `<button data-add="${esc(e.name)}"><b>${esc(e.name)}</b><small>${esc(e.base)}${e.note ? " · " + esc(e.note) : ""}</small></button>`).join("");
-    h += `<h4>Built in</h4>` + KINDS.map(k => `<button data-add="${k.id}"${k.safe ? ` class="safe"` : ""}><b>${k.id}</b><small>${esc(k.about)}</small></button>`).join("") + `</div>`;
-  }
-  return h;
+  if (!lab.events.length) h += `<p class="hint">No events yet.</p>`;
+  return h + `</ul><button class="add" id="addBtn">+ Add event from the library</button>`;
 }
 
 function scriptTab(){
   let h = `<p class="hint">This level as text, to paste into a chat or back here. <code>~</code> switches an event off, <code>#</code> starts a note.</p>`;
   h += `<textarea id="lvText" spellcheck="false" rows="14">${esc(levelScript(cur(), lib))}</textarea>`;
-  h += `<div class="acts"><button id="lvApply" class="pri">Apply</button><button id="lvCopy">Copy</button></div>`;
-  if (note) h += `<p class="note">${note}</p>`;
+  if (applyNote) h += `<p class="note">${applyNote}</p>`;
+  h += `<div class="acts"><button id="lvApply" class="pri">Apply…</button><button id="lvCopy">Copy</button></div>`;
   return h;
 }
 
 function checkTab(){
   const need = missing(cur());
   if (need) return `<p class="bad note">${esc(need)}</p>`;
-  let h = `<h3>Can it be ${cur().mode === "survival" ? "survived" : `cleared within ${cur().survive} beats`}?</h3><p class="hint">The game's own solver from beat 0 with every event on. The pace is the fastest one press can follow another.</p><div class="acts">`;
+  let h = `<p class="hint">The game's own solver from beat 0 with every event on${cur().mode === "survival" ? "" : `, looking ${cur().survive} beats ahead`}. The pace is the fastest one press can follow another.</p><div class="acts">`;
   for (const cool of [2, 3, 4]) {
     const c = known(cur(), cool);
     h += `<button data-prove="${cool}" class="${c ? (c.actions ? "ok" : "no") : ""}">${cool * TICK_MS} ms${c ? (c.actions ? ` ✓ ${c.presses}` : " ✗") : ""}</button>`;
   }
   h += `</div><p class="hint">✓ shows the fewest presses it needs. Clearable at 500 ms is gentle; only at 250 ms is hard.</p>`;
   const c = [2, 3, 4].map(k => known(cur(), k)).find(x => x?.actions);
-  if (c) h += `<div class="acts"><button id="watch">Watch the ${c.cool * TICK_MS} ms run</button></div>`;
-  h += `<h3>This level for the game</h3><textarea readonly rows="12" spellcheck="false">${esc(defText(cur()))}</textarea><div class="acts"><button id="defCopy">Copy LevelDef</button></div>`;
+  if (c) h += `<div class="acts"><button id="watch">▶ Watch the ${c.cool * TICK_MS} ms run</button></div>`;
+  h += section("lv.def", "This level for the game", `<textarea readonly rows="12" spellcheck="false">${esc(defText(cur()))}</textarea><div class="acts"><button id="defCopy">Copy LevelDef</button></div>`);
   return h;
 }
 
@@ -610,8 +727,7 @@ function defText(lv: LabLevel, withProof = true){
 }
 
 async function exportAll(){
-  const out = $("dlgBody");
-  showDialog(`<h2>Export for the game</h2><p id="exProg" class="hint">Checking every level at 250 ms…</p><textarea id="exText" readonly rows="20" spellcheck="false"></textarea><div class="acts"><button id="exCopy" class="pri">Copy</button><button data-close>Close</button></div>`);
+  showDialog(`<h2>Export for the game</h2><p id="exProg" class="hint">Checking every level at 250 ms…</p><textarea id="exText" readonly rows="20" spellcheck="false"></textarea><div class="acts end"><button data-close>Close</button><button id="exCopy" class="pri">Copy</button></div>`, true);
   const ids = new Map<string, number>();
   const blocks: string[] = [];
   let bad = 0, skipped = 0, done = 0;
@@ -645,25 +761,20 @@ async function exportAll(){
     + (!bad && !skipped ? " All proven at 250 ms." : "")
     + (dupes.length ? ` <b class="bad">Repeated ids: ${dupes.map(esc).join(", ")}</b>.` : "");
   $("exCopy").onclick = () => copy(text, $("exCopy"));
-  void out;
   renderListOnly();
 }
-function renderListOnly(){ if (room === "levels") { $("list").innerHTML = levelList(); wire(); } }
+function renderListOnly(){ if (room === "levels") { const sc = $("listBody")?.scrollTop ?? 0; $("list").innerHTML = levelList(); if ($("listBody")) $("listBody").scrollTop = sc; wire(); } }
 
-// ---- dialog & backup -----------------------------------------------------------------------
-function showDialog(html: string){
-  $("dlgBody").innerHTML = html; $("dlg").hidden = false;
-  $("dlgBody").querySelectorAll<HTMLElement>("[data-close]").forEach(b => b.onclick = () => { $("dlg").hidden = true; });
-}
+// ---- backup ----------------------------------------------------------------------------------
 function backupText(){
   return `# Top Top Lab backup\n\n## library\n${libraryScript(lib)}\n` + levels.map(l => `## level\n${levelScript(l, lib)}`).join("\n");
 }
 function openBackup(){
-  showDialog(`<h2>Backup</h2><p class="hint">Everything lives in this browser only. Copy it to keep it safe or move it to another browser; paste a backup and Restore to load one (it replaces what is here).</p>`
-    + `<textarea id="bkText" spellcheck="false" rows="18">${esc(backupText())}</textarea><p id="bkNote" class="note"></p>`
-    + `<div class="acts"><button id="bkCopy" class="pri">Copy</button><button id="bkLoad">Restore from the text</button><button data-close>Close</button></div>`);
+  showDialog(`<h2>Backup</h2><p class="hint">Everything lives in this browser only. Copy it to keep it safe or to move it to another browser. To load a backup, paste it here and Restore: it replaces everything here (Undo can bring it back).</p>`
+    + `<textarea id="bkText" spellcheck="false" rows="18">${esc(backupText())}</textarea><p id="bkNote" class="note bad"></p>`
+    + `<div class="acts end"><button data-close>Close</button><button id="bkLoad" class="warn">Restore from the text…</button><button id="bkCopy" class="pri">Copy</button></div>`, true);
   $("bkCopy").onclick = () => copy(backupText(), $("bkCopy"));
-  $("bkLoad").onclick = () => {
+  $("bkLoad").onclick = async () => {
     const t = $<HTMLTextAreaElement>("bkText").value;
     const blocks = t.split(/^## /m).slice(1);
     const libBlock = blocks.find(b => b.startsWith("library"));
@@ -671,27 +782,27 @@ function openBackup(){
     if (!libBlock || !lvBlocks.length) { $("bkNote").textContent = "That doesn't look like a backup: it needs a ## library and at least one ## level."; return; }
     const pl = parseLibrary(libBlock.replace(/^library\n/, ""));
     if (pl.problems.length) { $("bkNote").textContent = "Library: " + pl.problems.map(p => p.msg).join("; "); return; }
+    if (!(await ask("Restore this backup?", `It replaces your library and all ${levels.length} levels with ${lvBlocks.length} level${lvBlocks.length > 1 ? "s" : ""} from the text.`, "Restore"))) return;
     lib = pl.lib;
     levels = lvBlocks.map(b => parseLevelScript(b.replace(/^level\n/, ""), lib).lv);
     lvSel = 0; open = -1; solo = -1; from = 0;
     if (!resolve(evSel, lib)) evSel = "wave";
     draft = draftOf(evSel);
-    save(); build(); render();
-    $("dlg").hidden = true;
+    changed(); toast("Backup restored", { undo: true });
   };
 }
 
 async function copy(text: string, btn: HTMLElement){
-  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+  try { await navigator.clipboard.writeText(text); toast("Copied"); }
   catch {
     const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
-    try { document.execCommand("copy"); btn.textContent = "Copied"; } catch { btn.textContent = "Select and copy"; }
+    try { document.execCommand("copy"); toast("Copied"); } catch { btn.textContent = "Select and copy"; }
     t.remove();
   }
 }
 
 // ---- changes -----------------------------------------------------------------------------
-function changed(){ save(); build(); render(); }
+function changed(key = ""){ save(); remember(key); build(); render(); }
 
 function bump(id: string, dir: number){
   const lab = cur();
@@ -711,7 +822,7 @@ function bump(id: string, dir: number){
   else if (id === "h") lab.h = clamp(lab.h + dir, 3, 8);
   else if (id === "beat") lab.beat = clamp(lab.beat + dir, 2, 8);
   else if (id === "survive") lab.survive = clamp(lab.survive + dir * 4, 8, 400);
-  changed();
+  changed(id);
 }
 
 /** renaming a library event also renames it in every level and entry that uses it */
@@ -724,10 +835,23 @@ let repeat = 0;
 function stopRepeat(){ clearTimeout(repeat); repeat = 0; }
 for (const ev of ["pointerup", "pointercancel", "blur"]) window.addEventListener(ev, stopRepeat);
 
+function newLevel(m: LabMode){
+  const n = levels.filter(l => l.mode === m).length + 1;
+  const l = structuredClone(BLANK); l.mode = m; l.name = `${modeInfo(m).name} ${n}`; l.id = `lab-${modeInfo(m).prefix}${n}`;
+  if (m === "destination") l.goal = [Math.floor(l.w / 2), 0];
+  levels.push(l); lvSel = levels.length - 1; open = -1; tab = "level"; from = 0;
+  tool = m === "collect" || m === "sequence" ? "light" : "play";
+  folded["lv.place"] = false;
+  if (lvFilter !== "all" && lvFilter !== m) lvFilter = m;
+  changed(); toast(`New ${esc(modeInfo(m).name)} level`);
+}
+
 function wire(){
   const root = document;
   const all = (sel: string, fn: (el: HTMLElement, e: Event) => void) => root.querySelectorAll<HTMLElement>(`#list ${sel}, #panel ${sel}`).forEach(el => el.onclick = e => fn(el, e));
   const one = (id: string, fn: () => void) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  // folding sections
+  all("[data-fold]", el => { const id = el.dataset.fold!; folded[id] = !folded[id]; save(); render(); });
   // steppers: hold to keep counting. Each count redraws the panel, so the button under the
   // finger is replaced: the repeat is stopped by any release anywhere, not by the button
   root.querySelectorAll<HTMLElement>("#panel [data-up], #panel [data-dn]").forEach(el => {
@@ -745,76 +869,96 @@ function wire(){
     else { const key = id.slice(2); curV = draft.p[key] ?? resolve(draft.base, lib)!.p[key] ?? 0; }
     if (v !== curV) bump(id, v - curV);
   });
+  // search boxes keep their focus while the list redraws
+  const search = (id: string, set: (v: string) => void) => {
+    const q = document.getElementById(id) as HTMLInputElement | null;
+    if (q) q.oninput = () => { const pos = q.selectionStart; set(q.value); render(); const n = document.getElementById(id) as HTMLInputElement; n.focus(); n.setSelectionRange(pos, pos); };
+  };
+  search("evQ", v => { evSearch = v; });
+  search("lvQ", v => { lvSearch = v; });
   // ---- events
-  all("[data-ev]", el => openEvent(el.dataset.ev!));
+  all("[data-ev]", el => { void openEvent(el.dataset.ev!); });
   one("evSave", () => {
     const e = lib.find(x => x.name === evSel); if (!e) return;
     e.base = draft.base; e.p = { ...draft.p };
     if (draft.note) e.note = draft.note; else delete e.note;
-    note = "Saved. Levels that use it changed too."; changed();
+    const used = usedBy(evSel).length;
+    changed(); toast(`Saved ${esc(evSel)}${used ? `: ${used} level${used > 1 ? "s" : ""} changed too` : ""}`, { undo: true });
   });
-  one("evRevert", () => { draft = draftOf(evSel); note = ""; changed(); });
+  one("evRevert", async () => {
+    if (!(await ask("Revert your changes?", `Your unsaved changes to <b>${esc(evSel)}</b> go back to what is saved.`, "Revert"))) return;
+    draft = draftOf(evSel); changed();
+  });
   const nameNow = () => ($<HTMLInputElement>("saveName")?.value || "").trim();
   const nameOk = (n: string) => {
-    if (!NAME_RE.test(n)) { saveName = n; note = `<span class="bad">A name is one word of letters and digits.</span>`; render(); return false; }
-    if (kindById.has(n) || lib.some(x => x.name === n)) { saveName = n; note = `<span class="bad">"${esc(n)}" is taken.</span>`; render(); return false; }
+    saveName = n;
+    if (!NAME_RE.test(n)) { toast("A name is one word of letters and digits", { bad: true }); return false; }
+    if (kindById.has(n) || lib.some(x => x.name === n)) { toast(`“${esc(n)}” is taken`, { bad: true }); return false; }
     return true;
   };
   one("evSaveAs", () => {
     const n = nameNow(); if (!nameOk(n)) return;
     lib.push({ name: n, base: draft.base, p: { ...draft.p }, ...(draft.note ? { note: draft.note } : {}) });
-    evSel = n; draft = draftOf(n); saveName = ""; note = "Saved to your events."; changed();
+    evSel = n; draft = draftOf(n); saveName = ""; changed(); toast(`Saved as ${esc(n)}`, { undo: true });
   });
-  one("evRename", () => {
+  one("evRename", async () => {
     const n = nameNow(); if (!nameOk(n)) return;
-    renameEvent(evSel, n); evSel = n; saveName = ""; note = "Renamed everywhere it is used."; changed();
-  });
-  one("evDel", () => {
     const used = usedBy(evSel);
-    if (used.length) { note = `<span class="bad">Still used in ${used.map(esc).join(", ")}. Remove it there first.</span>`; render(); return; }
-    if (lib.some(e => e.base === evSel)) { note = `<span class="bad">Other events are based on it.</span>`; render(); return; }
+    if (used.length && !(await ask(`Rename ${evSel} to ${n}?`, `It is renamed everywhere it is used: ${used.map(esc).join(", ")}.`, "Rename", false))) return;
+    renameEvent(evSel, n); evSel = n; saveName = ""; changed(); toast(`Renamed to ${esc(n)}`, { undo: true });
+  });
+  one("evDel", async () => {
+    const used = usedBy(evSel);
+    if (used.length) { toast(`Still used in ${used.map(esc).join(", ")}: remove it there first`, { bad: true }); return; }
+    if (lib.some(e => e.base === evSel)) { toast("Other events are based on it", { bad: true }); return; }
+    if (!(await ask(`Delete ${evSel}?`, "It is taken out of your library.", "Delete"))) return;
+    const gone = evSel;
     lib = lib.filter(e => e.name !== evSel);
-    evSel = lib[0]?.name || "wave"; draft = draftOf(evSel); note = ""; changed();
+    evSel = lib[0]?.name || "wave"; draft = draftOf(evSel); changed(); toast(`Deleted ${esc(gone)}`, { undo: true });
   });
   one("evUse", () => {
-    if (draftDirty() && !lib.some(x => x.name === evSel)) {
-      cur().events.push({ use: evSel, p: { ...draft.p }, on: true });           // a tuned built-in: its numbers go with it
-    } else cur().events.push({ use: evSel, p: {}, on: true });
-    note = `Added to “${esc(cur().name)}”${draftDirty() && lib.some(x => x.name === evSel) ? " (as saved; your unsaved changes aren't in it)" : ""}.`;
-    save(); render();
+    const i = +($<HTMLSelectElement>("evTo").value), lv = levels[i];
+    const own = lib.some(x => x.name === evSel);
+    lv.events.push({ use: evSel, p: own ? {} : { ...draft.p }, on: true });
+    lvSel = i; changed(); toast(`Added ${esc(evSel)} to “${esc(lv.name)}”`, { undo: true });
   });
   const noteIn = document.getElementById("evNote") as HTMLInputElement | null;
   if (noteIn) noteIn.oninput = () => { draft.note = noteIn.value.trim(); const s = document.getElementById("evSave") as HTMLButtonElement; if (s) { s.disabled = !draftDirty(); s.classList.toggle("pri", draftDirty()); } };
-  one("libApply", () => {
+  one("libApply", async () => {
     const { lib: l, problems } = parseLibrary($<HTMLTextAreaElement>("libText").value);
-    if (problems.length) { note = `<span class="bad">${problems.map(p => `${p.line ? "Line " + p.line + ": " : ""}${esc(p.msg)}`).join("<br>")}</span>`; render(); return; }
-    const missing = levels.flatMap(lv => lv.events.filter(e => !resolve(e.use, l)).map(e => `${e.use} (${lv.name})`));
-    if (missing.length) { note = `<span class="bad">Levels still use ${missing.map(esc).join(", ")}.</span>`; render(); return; }
+    if (problems.length) { applyNote = `<span class="bad">${problems.map(p => `${p.line ? "Line " + p.line + ": " : ""}${esc(p.msg)}`).join("<br>")}</span>`; render(); return; }
+    const gone = levels.flatMap(lv => lv.events.filter(e => !resolve(e.use, l)).map(e => `${e.use} (${lv.name})`));
+    if (gone.length) { applyNote = `<span class="bad">Levels still use ${gone.map(esc).join(", ")}.</span>`; render(); return; }
+    if (!(await ask("Replace the library?", "Your library becomes the text. Levels that use changed events change too.", "Apply", false))) return;
     lib = l; if (!resolve(evSel, lib)) evSel = "wave";
-    draft = draftOf(evSel); note = "Library saved."; changed();
+    draft = draftOf(evSel); applyNote = ""; changed(); toast("Library saved", { undo: true });
   });
   one("libCopy", () => copy(libraryScript(lib), $("libCopy")));
   // ---- levels list
-  all("[data-lv]", el => { lvSel = +el.dataset.lv!; open = -1; solo = -1; from = 0; note = ""; save(); build(); render(); });
-  all("[data-new]", el => {
-    const m = el.dataset.new as LabMode, n = levels.filter(l => l.mode === m).length + 1;
-    const l = structuredClone(BLANK); l.mode = m; l.name = `${modeInfo(m).name} ${n}`; l.id = `lab-${modeInfo(m).prefix}${n}`;
-    if (m === "destination") l.goal = [Math.floor(l.w / 2), 0];
-    levels.push(l); lvSel = levels.length - 1; open = -1; tab = "edit"; from = 0;
-    tool = m === "collect" || m === "sequence" ? "light" : "play";
-    changed();
+  all("[data-filter]", el => { lvFilter = el.dataset.filter as typeof lvFilter; save(); render(); });
+  all("[data-lv]", el => { lvSel = +el.dataset.lv!; open = -1; solo = -1; from = 0; applyNote = ""; save(); build(); render(); });
+  one("lvNew", () => {
+    if (lvFilter !== "all") { newLevel(lvFilter); return; }
+    showDialog(`<h2>New level</h2><p class="hint">Which mode?</p><div class="modes">${MODES.map(m => `<button data-nm="${m.id}" style="--m:${ACCENT[m.id]}"><b>${m.name}</b><small>${esc(m.rule)}</small></button>`).join("")}</div><div class="acts end"><button data-close>Cancel</button></div>`);
+    $("dlgBody").querySelectorAll<HTMLElement>("[data-nm]").forEach(b => b.onclick = () => { closeDialog(null); newLevel(b.dataset.nm as LabMode); });
   });
   all("[data-mode]", el => {
     const lv = cur(), m = el.dataset.mode as LabMode;
+    if (lv.mode === m) return;
     lv.mode = m;
     if (m === "destination" && !lv.goal) lv.goal = [Math.floor(lv.w / 2), 0];
-    if ((m === "collect" || m === "sequence") && !lv.lights.length) tool = "light";
+    if ((m === "collect" || m === "sequence") && !lv.lights.length) { tool = "light"; folded["lv.place"] = false; }
     else if (tool === "goal" || tool === "light") tool = "play";
-    from = 0; changed();
+    from = 0; changed(); toast(`Now a ${esc(modeInfo(m).name)} level`, { undo: true });
   });
   all("[data-tool]", el => { tool = el.dataset.tool as Tool; render(); });
-  one("clearPts", () => { const lv = cur(); if (lv.mode === "destination") lv.goal = null; else lv.lights = []; changed(); });
-  one("lvDup", () => { const l = structuredClone(cur()); l.name += " copy"; l.id = l.id ? l.id + "b" : ""; levels.splice(lvSel + 1, 0, l); lvSel++; changed(); });
+  one("clearPts", async () => {
+    const lv = cur(), what = lv.mode === "destination" ? "the goal" : `all ${placed(lv).lights.length} lights`;
+    if (!(await ask(`Clear ${what}?`, `From “${esc(lv.name)}”.`, "Clear"))) return;
+    if (lv.mode === "destination") lv.goal = null; else lv.lights = [];
+    changed(); toast(`Cleared ${what}`, { undo: true });
+  });
+  one("lvDup", () => { const l = structuredClone(cur()); l.name += " copy"; l.id = l.id ? l.id + "b" : ""; levels.splice(lvSel + 1, 0, l); lvSel++; changed(); toast("Duplicated", { undo: true }); });
   // up and down move a level among the levels of its own mode
   const moveIn = (dir: -1 | 1) => {
     const m = cur().mode;
@@ -825,44 +969,61 @@ function wire(){
   };
   one("lvUp", () => moveIn(-1));
   one("lvDn", () => moveIn(1));
-  one("lvDel", () => {
-    const b = $("lvDel");
-    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = `Delete “${cur().name}”?`; return; }
+  one("lvDel", async () => {
+    const lv = cur();
+    if (!(await ask(`Delete “${lv.name}”?`, `The ${esc(modeInfo(lv.mode).name)} level and its ${lv.events.length} event${lv.events.length === 1 ? "" : "s"} are removed. Undo can bring it back.`, "Delete level"))) return;
     levels.splice(lvSel, 1);
     if (!levels.length) { const l = structuredClone(BLANK); l.id = "lab1"; levels.push(l); }
-    lvSel = clamp(lvSel, 0, levels.length - 1); open = -1; solo = -1; changed();
+    lvSel = clamp(lvSel, 0, levels.length - 1); open = -1; solo = -1; changed(); toast(`Deleted “${esc(lv.name)}”`, { undo: true });
   });
   one("lvExport", () => { void exportAll(); });
   // ---- level panel
-  all("[data-tab]", el => { tab = el.dataset.tab as typeof tab; note = ""; render(); });
+  all("[data-tab]", el => { tab = el.dataset.tab as LvTab; applyNote = ""; render(); });
   all("[data-open]", (el, e) => {
     const t = e.target as HTMLElement, i = +el.dataset.open!, lab = cur();
-    if (t.dataset.del !== undefined) { lab.events.splice(i, 1); if (solo === i) solo = -1; else if (solo > i) solo--; open = -1; changed(); return; }
     if (t.dataset.tog !== undefined) { lab.events[i].on = !lab.events[i].on; changed(); return; }
     open = open === i ? -1 : i; render();
   });
+  all("[data-del]", async el => {
+    const i = +el.dataset.del!, lab = cur(), e = lab.events[i];
+    if (!(await ask(`Remove ${e.use}?`, `From “${esc(lab.name)}”.`, "Remove"))) return;
+    lab.events.splice(i, 1); if (solo === i) solo = -1; else if (solo > i) solo--; open = -1;
+    changed(); toast(`Removed ${esc(e.use)}`, { undo: true });
+  });
   all("[data-solo]", el => { const i = +el.dataset.solo!; solo = solo === i ? -1 : i; build(); render(); });
-  all("[data-reset]", el => { cur().events[+el.dataset.reset!].p = {}; changed(); });
+  all("[data-reset]", async el => {
+    const i = +el.dataset.reset!, e = cur().events[i];
+    if (!(await ask(`Reset ${e.use}'s numbers?`, `It goes back to what <b>${esc(e.use)}</b> means in the library.`, "Reset"))) return;
+    e.p = {}; changed(); toast("Numbers reset", { undo: true });
+  });
   all("[data-dup]", el => { const i = +el.dataset.dup!; cur().events.splice(i + 1, 0, structuredClone(cur().events[i])); open = i + 1; changed(); });
   all("[data-upev]", el => { const i = +el.dataset.upev!, ev = cur().events; if (i > 0) { [ev[i - 1], ev[i]] = [ev[i], ev[i - 1]]; open = i - 1; changed(); } });
   all("[data-dnev]", el => { const i = +el.dataset.dnev!, ev = cur().events; if (i < ev.length - 1) { [ev[i + 1], ev[i]] = [ev[i], ev[i + 1]]; open = i + 1; changed(); } });
-  all("[data-goev]", el => { room = "events"; openEvent(el.dataset.goev!); });
-  all("[data-add]", el => { cur().events.push({ use: el.dataset.add!, p: {}, on: true }); open = cur().events.length - 1; adding = false; changed(); });
-  one("addBtn", () => { adding = !adding; render(); });
+  all("[data-goev]", async el => {
+    if (draftDirty() && !(await ask("Leave unsaved changes?", `Your changes to <b>${esc(evSel)}</b> in Events aren't saved.`, "Discard changes"))) return;
+    room = "events"; evSel = el.dataset.goev!; draft = draftOf(evSel); from = 0; solo = -1; save(); build(); render();
+  });
+  one("addBtn", pickEvent);
   const nm = document.getElementById("lvName") as HTMLInputElement | null;
-  if (nm) nm.onchange = () => { cur().name = nm.value.trim() || "Untitled"; save(); renderListOnly(); };
+  if (nm) nm.onchange = () => { cur().name = nm.value.trim() || "Untitled"; changed(); };
   const idIn = document.getElementById("lvId") as HTMLInputElement | null;
-  if (idIn) idIn.onchange = () => { const v = idIn.value.trim(); if (!v || /^[a-zA-Z][\w-]*$/.test(v)) { cur().id = v; save(); renderListOnly(); } else idIn.value = cur().id; };
-  one("lvApply", () => {
+  if (idIn) idIn.onchange = () => {
+    const v = idIn.value.trim();
+    if (v && !/^[a-zA-Z][\w-]*$/.test(v)) { idIn.value = cur().id; toast("An id is one word, like d1", { bad: true }); return; }
+    if (v && levels.some((l, i) => i !== lvSel && l.id === v)) toast(`Another level already has the id ${esc(v)}`, { bad: true });
+    cur().id = v; changed();
+  };
+  one("lvApply", async () => {
     const { lv, problems } = parseLevelScript($<HTMLTextAreaElement>("lvText").value, lib);
+    if (!(await ask("Replace this level with the text?", `“${esc(cur().name)}” becomes what the text says${problems.length ? `, but ${problems.length} line${problems.length > 1 ? "s have" : " has"} problems and will be skipped` : ""}.`, "Apply", !!problems.length))) return;
     levels[lvSel] = lv; solo = -1; open = -1; from = 0;
-    note = problems.length ? `<span class="bad">${problems.map(p => `Line ${p.line}: ${esc(p.msg)}`).join("<br>")}</span>` : "Applied.";
-    changed();
+    applyNote = problems.length ? `<span class="bad">${problems.map(p => `Line ${p.line}: ${esc(p.msg)}`).join("<br>")}</span>` : "";
+    changed(); toast("Applied", { undo: true });
   });
   one("lvCopy", () => copy(levelScript(cur(), lib), $("lvCopy")));
   all("[data-prove]", el => {
     el.textContent = "Checking…";
-    setTimeout(() => { check(cur(), +el.dataset.prove!); render(); }, 20);
+    setTimeout(() => { check(cur(), +el.dataset.prove!); render(); renderListOnly(); }, 20);
   });
   one("watch", () => {
     const c = [2, 3, 4].map(k => known(cur(), k)).find(x => x?.actions); if (!c) return;
@@ -877,10 +1038,12 @@ function syncBar(){
   $("bSpeed").textContent = `${speed}×`;
   $("bGod").classList.toggle("on", god);
   $("bFrom").textContent = from ? `start: beat ${from} ×` : "start: beat 0";
+  ($("bUndo") as HTMLButtonElement).disabled = !undoStack.length;
+  ($("bRedo") as HTMLButtonElement).disabled = !redoStack.length;
 }
 function clockText(){
   const b = Math.floor(run.tick / LV.beat), lab = active();
-  const what = room === "events" ? `Event ${evSel}` : `${lvSel + 1}. ${lab.name}`;
+  const what = room === "events" ? `Event ${evSel}` : lab.name;
   const goal = room !== "levels" || lab.mode === "survival" ? "" : lab.mode === "destination" ? " · reach the goal" : ` · lights ${run.got}/${LV.items.length}`;
   return `${what} · beat ${b}${lab.mode === "survival" || room === "events" ? `/${lab.survive}` : ""}${goal} · ${(run.tick * TICK_MS / 1000).toFixed(1)} s` + (proof ? " · proof" : god ? ` · hits ${hits}` : best ? ` · best ${Math.floor(best / LV.beat)}` : "") + (solo >= 0 ? ` · solo ${lab.events[solo]?.use}` : "");
 }
@@ -897,7 +1060,7 @@ function init(){
     tap(e.clientX - r.left < r.width / 2 ? 0 : 1);
   });
   document.querySelectorAll<HTMLElement>(".rooms [data-room]").forEach(b => b.onclick = () => {
-    room = b.dataset.room as Room; from = 0; solo = -1; open = -1; note = ""; save(); build(); render();
+    room = b.dataset.room as Room; from = 0; solo = -1; open = -1; applyNote = ""; save(); build(); render();
   });
   // keys by position (e.code), so A / D work on any layout, Ukrainian included
   const KEYS: Record<string, () => void> = {
@@ -908,14 +1071,20 @@ function init(){
   };
   document.addEventListener("keydown", e => {
     const t = e.target as HTMLElement;
-    if (t.closest?.("textarea,input")) { if ((e.key === "Enter" && t.tagName === "INPUT") || e.key === "Escape") t.blur(); return; }
-    if (e.key === "Escape" && !$("dlg").hidden) { $("dlg").hidden = true; return; }
+    if (t.closest?.("textarea,input,select")) { if ((e.key === "Enter" && t.tagName === "INPUT") || e.key === "Escape") t.blur(); return; }
+    if (!$("dlg").hidden) {
+      if (e.key === "Escape") { e.preventDefault(); closeDialog(null); }
+      else if (e.key === "Enter" && document.getElementById("dlgYes")) { e.preventDefault(); closeDialog("yes"); }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === "KeyY") { e.preventDefault(); redo(); return; }
     const fn = KEYS[e.code];
     if (!fn || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     if (!e.repeat) fn();
   }, true);
-  const grab = () => { const a = document.activeElement as HTMLElement | null; if (!a?.closest("textarea,input")) { a?.blur?.(); window.focus(); } };
+  const grab = () => { const a = document.activeElement as HTMLElement | null; if (!a?.closest("textarea,input,select,#dlg")) { a?.blur?.(); window.focus(); } };
   window.focus();
   document.addEventListener("pointerup", () => setTimeout(grab, 0));
   $("bPlay").onclick = () => { paused = !paused; syncBar(); };
@@ -924,7 +1093,9 @@ function init(){
   $("bGod").onclick = () => { god = !god; syncBar(); restart(); };
   $("bFrom").onclick = () => { from = 0; restart(); syncBar(); };
   $("bBackup").onclick = openBackup;
-  $("dlg").addEventListener("pointerdown", e => { if (e.target === $("dlg")) $("dlg").hidden = true; });
+  $("dlg").addEventListener("pointerdown", e => { if (e.target === $("dlg")) closeDialog(null); });
+  $("bUndo").onclick = undo;
+  $("bRedo").onclick = redo;
   const tl = $<HTMLCanvasElement>("tl");
   tl.addEventListener("pointerdown", e => {
     const r = tl.getBoundingClientRect(), B = Math.max(active().survive, 8);
