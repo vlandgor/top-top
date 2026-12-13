@@ -5,7 +5,7 @@ import { encodeProof, solve, type Action } from "../../src/game/solver";
 import { parseLevel } from "../../src/levels/parse";
 import { drawBoot } from "../../src/render/boot";
 import { KINDS, SENTRY_PATHS, STARTER, kindById, resolve, showValue, shows, type Entry, type Kind } from "./library";
-import { BLANK, evLine, levelScript, libraryScript, parseLevelScript, parseLibrary, toLevelDef, type Ev, type LabLevel } from "./script";
+import { BLANK, MODES, evLine, levelScript, libraryScript, missing, modeInfo, parseLevelScript, parseLibrary, placed, startOf, toLevelDef, type Ev, type LabLevel, type LabMode } from "./script";
 
 // ---------------------------------------------------------------------------
 // TOP TOP LAB — a level workshop outside the game, so timing can be tuned without a build.
@@ -19,6 +19,7 @@ import { BLANK, evLine, levelScript, libraryScript, parseLevelScript, parseLibra
 
 const TICK_MS = 125;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const ACCENT: Record<LabMode, string> = { destination: "#19e3c8", collect: "#ff7a5c", sequence: "#a77bff", survival: "#ff3b4e" };
 const C = { safe: "#3dff8f", tile: "#0a1113", tileEdge: "#132024", teal: "#19e3c8", boot: "#e9fffb", hazard: "#ff3b4e", text: "#cfe9e5" };
 const EVC = ["#ff3b4e", "#ff7a5c", "#a77bff", "#4db8ff", "#ffc94d", "#7dff8a", "#ff5fc8", "#5ff0ff"];
 function rgba(hex: string, a: number){ const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`; }
@@ -222,11 +223,11 @@ function drawBoard(cv: HTMLCanvasElement){
   const tf = run.tick + (run.status === "play" && !paused ? acc / TICK_MS : 0);
   const beatF = tf / lv.beat, beat = Math.floor(beatF), frac = beatF - beat;
 
-  const pulse = Math.exp(-frac * 5);
+  const pulse = Math.exp(-frac * 5), accent = room === "levels" && cur().mode !== "survival" ? ACCENT[cur().mode] : C.teal;
   for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
     rr(L.ox + x * s + 1.5, L.oy + y * s + 1.5, s - 3, s - 3, s * 0.14);
     ctx.fillStyle = C.tile; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = C.tileEdge; ctx.stroke();
-    panel(x, y, rgba(C.teal, ((x + y) % 2 ? 0.045 : 0.07) + 0.05 * pulse));
+    panel(x, y, rgba(accent, ((x + y) % 2 ? 0.045 : 0.07) + 0.05 * pulse));
   }
   if (lv.sweeps.length || lv.safes.length) for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
     // a safe zone: green while it holds, blinking in its last beat; nothing red shows through
@@ -252,6 +253,7 @@ function drawBoard(cv: HTMLCanvasElement){
       outline(x, y, rgba(C.hazard, 0.25 + 0.5 * warn), 1.5, 0.08);
     }
   }
+  drawGoalAndLights(lv, beat, accent);
   for (const sn of lv.sentries) {
     const c0 = sentryAt(sn, beat), next = sentryAt(sn, beat + 1), prev = sentryAt(sn, beat - 1);
     if (next.x !== c0.x || next.y !== c0.y) outline(next.x, next.y, rgba(C.hazard, 0.2 + 0.6 * frac), 2, 0.12, [s * 0.12, s * 0.08]);
@@ -300,9 +302,71 @@ function drawBoard(cv: HTMLCanvasElement){
     ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 18;
     ctx.fillText(text, w / 2, h / 2); ctx.shadowBlur = 0;
   };
-  if (run.status === "won" && room === "levels") banner(proof ? "Proof: survived" : god && hits ? `Survived · ${hits} hit${hits > 1 ? "s" : ""}` : "Survived", C.teal);
-  else if (run.status === "dead") banner(run.cause === "sentry" ? "Hit by a sentry" : "Caught by a sweep", C.hazard);
+  if (run.status === "won" && room === "levels") {
+    const word = lv.def.mode === "survival" ? "Survived" : "Cleared";
+    banner(proof ? `Proof: ${word.toLowerCase()}` : god && hits ? `${word} · ${hits} hit${hits > 1 ? "s" : ""}` : word, accent);
+  }
+  else if (run.status === "dead") banner(run.cause === "sentry" ? "Hit by a sentry" : run.cause === "order" ? "Wrong light" : "Caught by a sweep", C.hazard);
+  if (room === "levels" && tool !== "play") {
+    ctx.fillStyle = rgba(accent, 0.9); ctx.font = "600 12px ui-sans-serif,system-ui,sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillText(TOOL_HINT[tool], 6, 6);
+  }
   else if (paused) banner("Paused · Space to go", C.text);
+}
+
+/** the goal (pulsing rings) and the lights: orbs in Collect, numbers in Sequence, the next one lit */
+function drawGoalAndLights(lv: Level, beat: number, accent: string){
+  if (lv.goal) {
+    const g = lv.goal;
+    for (let i = 0; i < 3; i++) { const k = (now * 0.8 + i / 3) % 1; outline(g.x, g.y, rgba(accent, 0.9 * (1 - k)), 2, 0.42 - 0.34 * k); }
+    panel(g.x, g.y, rgba(accent, 0.85), L.s * 0.5, 0.34);
+  }
+  lv.items.forEach((it, i) => {
+    if (run.taken[i] || beat < it.from || beat >= it.until) return;
+    const x = cx(it.x), y = cy(it.y), s = L.s;
+    if (it.order) {
+      const next = it.order === run.nextOrder;
+      ctx.shadowColor = accent; ctx.shadowBlur = next ? s * 0.5 : 0;
+      ctx.beginPath(); ctx.arc(x, y, s * 0.25, 0, Math.PI * 2);
+      ctx.fillStyle = next ? accent : rgba(accent, 0.22); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.lineWidth = 2; ctx.strokeStyle = accent; ctx.stroke();
+      ctx.fillStyle = next ? "#12062a" : "#e8dcff";
+      ctx.font = `800 ${Math.round(s * 0.3)}px ui-sans-serif,system-ui,sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(it.order), x, y + 1);
+      return;
+    }
+    const bob = 1 + 0.08 * Math.sin(now * 5 + i);
+    ctx.shadowColor = accent; ctx.shadowBlur = s * 0.45;
+    ctx.beginPath(); ctx.arc(x, y, s * 0.15 * bob, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(x, y, s * 0.06, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fill();
+  });
+}
+
+// ---- placing the start, goal and lights on the board --------------------------------------
+type Tool = "play" | "start" | "goal" | "light" | "erase";
+let tool: Tool = "play";
+const TOOL_HINT: Record<Tool, string> = {
+  play: "", start: "Click where the left boot starts", goal: "Click to put the goal there",
+  light: "Click to add a light, click a light to take it away", erase: "Click a light or the goal to remove it",
+};
+/** which tile a click on the board hit, or null */
+function tileAt(px: number, py: number): [number, number] | null {
+  const x = Math.floor((px - L.ox) / L.s), y = Math.floor((py - L.oy) / L.s);
+  return x >= 0 && y >= 0 && x < LV.w && y < LV.h ? [x, y] : null;
+}
+function place(t: [number, number]){
+  const lv = cur(), [x, y] = t, same = (p: [number, number] | null) => !!p && p[0] === x && p[1] === y;
+  const [ax, ay] = startOf(lv), onStart = y === ay && (x === ax || x === ax + 1);
+  if (tool === "start") { lv.start = [Math.min(x, lv.w - 2), y]; }
+  else if (tool === "goal") { if (onStart) return; lv.goal = [x, y]; lv.lights = lv.lights.filter(p => !same(p)); }
+  else if (tool === "light") {
+    if (onStart || same(lv.goal)) return;
+    const i = lv.lights.findIndex(same);
+    if (i >= 0) lv.lights.splice(i, 1);
+    else if (lv.mode === "sequence" && lv.lights.length >= 9) { note = `<span class="bad">Sequence has 9 lights at most.</span>`; render(); return; }
+    else lv.lights.push([x, y]);
+  } else if (tool === "erase") { lv.lights = lv.lights.filter(p => !same(p)); if (same(lv.goal)) lv.goal = null; }
+  note = ""; changed();
 }
 
 // ---- the timeline ----------------------------------------------------------------------------
@@ -455,13 +519,20 @@ function openEvent(name: string){
 
 // ---- Levels room -------------------------------------------------------------------------
 function levelList(){
-  let h = `<h3>Levels <small>${levels.length}</small></h3>`;
-  h += levels.map((l, i) => {
-    const c = known(l);
-    const badge = !c ? `<i class="bd">?</i>` : c.actions ? `<i class="bd ok" title="survivable at 250 ms, ${c.presses} presses">✓</i>` : `<i class="bd no" title="not survivable at 250 ms">✗</i>`;
-    return `<button class="it${i === lvSel ? " sel" : ""}" data-lv="${i}"><b>${i + 1}. ${esc(l.name)}</b>${badge}<small>${esc(l.id || "no id")} · ${l.w}×${l.h} · ${l.survive} beats · ${l.events.length} events</small></button>`;
-  }).join("");
-  h += `<div class="acts"><button id="lvNew">New</button><button id="lvDup">Duplicate</button><button id="lvUp">↑</button><button id="lvDn">↓</button><button id="lvDel" class="warn">Delete</button></div>`;
+  let h = "";
+  for (const m of MODES) {
+    const inMode = levels.map((l, i) => [l, i] as const).filter(([l]) => l.mode === m.id);
+    if (!inMode.length) continue;
+    h += `<h3 style="color:${ACCENT[m.id]}">${m.name} <small>${inMode.length}</small></h3>`;
+    h += inMode.map(([l, i], n) => {
+      const c = known(l), need = missing(l);
+      const badge = need ? `<i class="bd no" title="${esc(need)}">!</i>` : !c ? `<i class="bd">?</i>` : c.actions ? `<i class="bd ok" title="clearable at 250 ms, ${c.presses} presses">✓</i>` : `<i class="bd no" title="not clearable at 250 ms">✗</i>`;
+      const what = l.mode === "survival" ? `${l.survive} beats` : l.mode === "destination" ? "goal" : `${placed(l).lights.length} lights`;
+      return `<button class="it${i === lvSel ? " sel" : ""}" data-lv="${i}"><b>${n + 1}. ${esc(l.name)}</b>${badge}<small>${esc(l.id || "no id")} · ${l.w}×${l.h} · ${what} · ${l.events.length} events</small></button>`;
+    }).join("");
+  }
+  h += `<div class="acts"><span class="muted">New</span>${MODES.map(m => `<button data-new="${m.id}" style="color:${ACCENT[m.id]}" title="a new ${m.name} level">${m.name.split(" ")[0]}</button>`).join("")}</div>`;
+  h += `<div class="acts"><button id="lvDup">Duplicate</button><button id="lvUp">↑</button><button id="lvDn">↓</button><button id="lvDel" class="warn">Delete</button></div>`;
   h += `<div class="acts"><button id="lvExport" class="pri wide">Export all for the game</button></div>`;
   return h;
 }
@@ -475,7 +546,15 @@ function levelPanel(){
 function editTab(){
   const lab = cur();
   let h = `<div class="name"><span>Name</span><input id="lvName" value="${esc(lab.name)}"><span>Id</span><input id="lvId" class="short" value="${esc(lab.id)}" placeholder="s1"></div>`;
-  h += `<div class="grid">${stepper("w", "Width", lab.w)}${stepper("h", "Height", lab.h)}${stepper("beat", "Ticks a beat", lab.beat, "4 = 120 bpm, 5 = 96, 6 = 80")}${stepper("survive", "Survive (beats)", lab.survive)}</div>`;
+  h += `<div class="ch"><span>Mode</span><div class="seg">${MODES.map(m => `<button data-mode="${m.id}" class="${lab.mode === m.id ? "on" : ""}" style="${lab.mode === m.id ? `color:${ACCENT[m.id]};border-color:${ACCENT[m.id]}` : ""}">${m.name}</button>`).join("")}</div></div>`;
+  h += `<p class="about">${esc(modeInfo(lab.mode).rule)}</p>`;
+  const tools: Tool[] = ["play", "start", ...(lab.mode === "destination" ? ["goal" as Tool] : []), ...(lab.mode === "collect" || lab.mode === "sequence" ? ["light" as Tool] : []), ...(lab.mode !== "survival" ? ["erase" as Tool] : [])];
+  h += `<div class="ch"><span>Board</span><div class="seg">${tools.map(t => `<button data-tool="${t}" class="${tool === t ? "on" : ""}">${{ play: "Play", start: "Start", goal: "Goal", light: "Light", erase: "Erase" }[t]}</button>`).join("")}</div></div>`;
+  if (lab.mode !== "survival" && placed(lab).lights.length + (placed(lab).goal ? 1 : 0)) h += `<div class="acts"><button id="clearPts">Clear ${lab.mode === "destination" ? "the goal" : "all lights"}</button></div>`;
+  const need = missing(lab);
+  if (need) h += `<p class="bad note">${esc(need)}</p>`;
+  if (note) h += `<p class="note">${note}</p>`;
+  h += `<div class="grid">${stepper("w", "Width", lab.w)}${stepper("h", "Height", lab.h)}${stepper("beat", "Ticks a beat", lab.beat, "4 = 120 bpm, 5 = 96, 6 = 80")}${stepper("survive", lab.mode === "survival" ? "Survive (beats)" : "Look ahead", lab.survive, lab.mode === "survival" ? "beats to stay alive" : "no clock in this mode: how far the timeline and the solver look, in beats")}</div>`;
   h += `<h3>Events <small>click one to tune it here; these numbers are for this level only</small></h3><ul class="evs">`;
   lab.events.forEach((e, i) => {
     const r = resolve(e.use, lib), col = r?.kind.safe ? C.safe : EVC[i % EVC.length];
@@ -508,12 +587,14 @@ function scriptTab(){
 }
 
 function checkTab(){
-  let h = `<h3>Can it be survived?</h3><p class="hint">The game's own solver from beat 0 with every event on. The pace is the fastest one press can follow another.</p><div class="acts">`;
+  const need = missing(cur());
+  if (need) return `<p class="bad note">${esc(need)}</p>`;
+  let h = `<h3>Can it be ${cur().mode === "survival" ? "survived" : `cleared within ${cur().survive} beats`}?</h3><p class="hint">The game's own solver from beat 0 with every event on. The pace is the fastest one press can follow another.</p><div class="acts">`;
   for (const cool of [2, 3, 4]) {
     const c = known(cur(), cool);
     h += `<button data-prove="${cool}" class="${c ? (c.actions ? "ok" : "no") : ""}">${cool * TICK_MS} ms${c ? (c.actions ? ` ✓ ${c.presses}` : " ✗") : ""}</button>`;
   }
-  h += `</div><p class="hint">✓ shows the fewest presses it needs. Survivable at 500 ms is gentle; only at 250 ms is hard.</p>`;
+  h += `</div><p class="hint">✓ shows the fewest presses it needs. Clearable at 500 ms is gentle; only at 250 ms is hard.</p>`;
   const c = [2, 3, 4].map(k => known(cur(), k)).find(x => x?.actions);
   if (c) h += `<div class="acts"><button id="watch">Watch the ${c.cool * TICK_MS} ms run</button></div>`;
   h += `<h3>This level for the game</h3><textarea readonly rows="12" spellcheck="false">${esc(defText(cur()))}</textarea><div class="acts"><button id="defCopy">Copy LevelDef</button></div>`;
@@ -532,25 +613,36 @@ async function exportAll(){
   const out = $("dlgBody");
   showDialog(`<h2>Export for the game</h2><p id="exProg" class="hint">Checking every level at 250 ms…</p><textarea id="exText" readonly rows="20" spellcheck="false"></textarea><div class="acts"><button id="exCopy" class="pri">Copy</button><button data-close>Close</button></div>`);
   const ids = new Map<string, number>();
-  const parts: string[] = [];
-  let bad = 0;
-  for (let i = 0; i < levels.length; i++) {
-    $("exProg").textContent = `Checking ${i + 1} of ${levels.length}: ${levels[i].name}…`;
-    await new Promise(r => setTimeout(r, 15));
-    const lv = levels[i], c = check(lv, 2);
-    if (!c.actions) bad++;
-    const id = lv.id || `lab${i + 1}`;
-    ids.set(id, (ids.get(id) || 0) + 1);
-    const def = toLevelDef({ ...lv, id }, lib);
-    if (c.actions) def.proof = encodeProof(c.actions);
-    const body = JSON.stringify(def, null, 2).replace(/"(\w+)":/g, "$1:").split("\n").map(l => "  " + l).join("\n");
-    parts.push(`  // ${String(i + 1).padStart(2)}. ${lv.name}: ${c.actions ? `${c.presses} presses at 250 ms` : "NOT SURVIVABLE at 250 ms"}, ${lv.survive} beats\n${body},`);
+  const blocks: string[] = [];
+  let bad = 0, skipped = 0, done = 0;
+  for (const m of MODES) {
+    const inMode = levels.filter(l => l.mode === m.id);
+    if (!inMode.length) continue;
+    const parts: string[] = [];
+    for (let n = 0; n < inMode.length; n++) {
+      const lv = inMode[n];
+      $("exProg").textContent = `Checking ${++done} of ${levels.length}: ${lv.name}…`;
+      await new Promise(r => setTimeout(r, 15));
+      if (missing(lv)) { skipped++; parts.push(`  // ${String(n + 1).padStart(2)}. ${lv.name}: LEFT OUT, ${missing(lv)}`); continue; }
+      const c = check(lv, 2);
+      if (!c.actions) bad++;
+      const id = lv.id || `lab-${m.prefix}${n + 1}`;
+      ids.set(id, (ids.get(id) || 0) + 1);
+      const def = toLevelDef({ ...lv, id }, lib);
+      if (c.actions) def.proof = encodeProof(c.actions);
+      const body = JSON.stringify(def, null, 2).replace(/"(\w+)":/g, "$1:").split("\n").map(l => "  " + l).join("\n");
+      const word = m.id === "survival" ? "survivable" : "clearable";
+      parts.push(`  // ${String(n + 1).padStart(2)}. ${lv.name}: ${c.actions ? `${c.presses} presses at 250 ms` : `NOT ${word.toUpperCase()} at 250 ms`}\n${body},`);
+    }
+    blocks.push(`// ${m.name}: ${m.rule}\nexport const LAB_${m.id.toUpperCase()}: LevelDef[] = [\n${parts.join("\n")}\n];`);
   }
   const dupes = [...ids].filter(([, n]) => n > 1).map(([id]) => id);
-  const text = `import type { LevelDef } from "../core/types";\n\n// Levels from Top Top Lab (survival). Paste over the file and keep the lab as the source.\nexport const LAB_LEVELS: LevelDef[] = [\n${parts.join("\n")}\n];\n`;
+  const text = `import type { LevelDef } from "../core/types";\n\n// Levels from Top Top Lab, one list per mode. Keep the lab as the source: change them there.\n\n${blocks.join("\n\n")}\n`;
   $<HTMLTextAreaElement>("exText").value = text;
-  $("exProg").innerHTML = `${levels.length} level${levels.length > 1 ? "s" : ""}, all survival.`
-    + (bad ? ` <b class="bad">${bad} can't be survived at 250 ms</b> (marked in the file, no proof).` : " All proven at 250 ms.")
+  $("exProg").innerHTML = `${levels.length} level${levels.length > 1 ? "s" : ""} in ${blocks.length} mode${blocks.length > 1 ? "s" : ""}.`
+    + (bad ? ` <b class="bad">${bad} can't be cleared at 250 ms</b> (marked in the file, no proof).` : "")
+    + (skipped ? ` <b class="bad">${skipped} left out: no goal or lights yet.</b>` : "")
+    + (!bad && !skipped ? " All proven at 250 ms." : "")
     + (dupes.length ? ` <b class="bad">Repeated ids: ${dupes.map(esc).join(", ")}</b>.` : "");
   $("exCopy").onclick = () => copy(text, $("exCopy"));
   void out;
@@ -704,10 +796,35 @@ function wire(){
   one("libCopy", () => copy(libraryScript(lib), $("libCopy")));
   // ---- levels list
   all("[data-lv]", el => { lvSel = +el.dataset.lv!; open = -1; solo = -1; from = 0; note = ""; save(); build(); render(); });
-  one("lvNew", () => { const l = structuredClone(BLANK); l.name = `Level ${levels.length + 1}`; l.id = `lab${levels.length + 1}`; levels.push(l); lvSel = levels.length - 1; open = -1; tab = "edit"; adding = true; changed(); });
+  all("[data-new]", el => {
+    const m = el.dataset.new as LabMode, n = levels.filter(l => l.mode === m).length + 1;
+    const l = structuredClone(BLANK); l.mode = m; l.name = `${modeInfo(m).name} ${n}`; l.id = `lab-${modeInfo(m).prefix}${n}`;
+    if (m === "destination") l.goal = [Math.floor(l.w / 2), 0];
+    levels.push(l); lvSel = levels.length - 1; open = -1; tab = "edit"; from = 0;
+    tool = m === "collect" || m === "sequence" ? "light" : "play";
+    changed();
+  });
+  all("[data-mode]", el => {
+    const lv = cur(), m = el.dataset.mode as LabMode;
+    lv.mode = m;
+    if (m === "destination" && !lv.goal) lv.goal = [Math.floor(lv.w / 2), 0];
+    if ((m === "collect" || m === "sequence") && !lv.lights.length) tool = "light";
+    else if (tool === "goal" || tool === "light") tool = "play";
+    from = 0; changed();
+  });
+  all("[data-tool]", el => { tool = el.dataset.tool as Tool; render(); });
+  one("clearPts", () => { const lv = cur(); if (lv.mode === "destination") lv.goal = null; else lv.lights = []; changed(); });
   one("lvDup", () => { const l = structuredClone(cur()); l.name += " copy"; l.id = l.id ? l.id + "b" : ""; levels.splice(lvSel + 1, 0, l); lvSel++; changed(); });
-  one("lvUp", () => { if (lvSel > 0) { [levels[lvSel - 1], levels[lvSel]] = [levels[lvSel], levels[lvSel - 1]]; lvSel--; changed(); } });
-  one("lvDn", () => { if (lvSel < levels.length - 1) { [levels[lvSel + 1], levels[lvSel]] = [levels[lvSel], levels[lvSel + 1]]; lvSel++; changed(); } });
+  // up and down move a level among the levels of its own mode
+  const moveIn = (dir: -1 | 1) => {
+    const m = cur().mode;
+    let j = lvSel + dir;
+    while (j >= 0 && j < levels.length && levels[j].mode !== m) j += dir;
+    if (j < 0 || j >= levels.length) return;
+    [levels[j], levels[lvSel]] = [levels[lvSel], levels[j]]; lvSel = j; changed();
+  };
+  one("lvUp", () => moveIn(-1));
+  one("lvDn", () => moveIn(1));
   one("lvDel", () => {
     const b = $("lvDel");
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = `Delete “${cur().name}”?`; return; }
@@ -764,7 +881,8 @@ function syncBar(){
 function clockText(){
   const b = Math.floor(run.tick / LV.beat), lab = active();
   const what = room === "events" ? `Event ${evSel}` : `${lvSel + 1}. ${lab.name}`;
-  return `${what} · beat ${b}/${lab.survive} · ${(run.tick * TICK_MS / 1000).toFixed(1)} s` + (proof ? " · proof" : god ? ` · hits ${hits}` : best ? ` · best ${Math.floor(best / LV.beat)}` : "") + (solo >= 0 ? ` · solo ${lab.events[solo]?.use}` : "");
+  const goal = room !== "levels" || lab.mode === "survival" ? "" : lab.mode === "destination" ? " · reach the goal" : ` · lights ${run.got}/${LV.items.length}`;
+  return `${what} · beat ${b}${lab.mode === "survival" || room === "events" ? `/${lab.survive}` : ""}${goal} · ${(run.tick * TICK_MS / 1000).toFixed(1)} s` + (proof ? " · proof" : god ? ` · hits ${hits}` : best ? ` · best ${Math.floor(best / LV.beat)}` : "") + (solo >= 0 ? ` · solo ${lab.events[solo]?.use}` : "");
 }
 
 // ---- start -------------------------------------------------------------------------------
@@ -774,6 +892,7 @@ function init(){
   stage.addEventListener("pointerdown", e => {
     e.preventDefault();
     const r = stage.getBoundingClientRect();
+    if (room === "levels" && tool !== "play") { const t = tileAt(e.clientX - r.left, e.clientY - r.top); if (t) place(t); return; }
     if (paused && run.status === "play") { paused = false; syncBar(); return; }
     tap(e.clientX - r.left < r.width / 2 ? 0 : 1);
   });

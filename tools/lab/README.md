@@ -20,9 +20,14 @@ republish the built file to that slug so the link stays the same.
   danger (`wave`, `pulse`, `rings`, `cross`, `spiral`, `beam`, `checker`, `lines`, `rain`,
   `bombs`, `sentry`) and safe (`safe`: green tiles no sweep can hurt). Your own events are a
   built-in with settings, saved by name: `slowRain = rain every=5 density=0.15`.
-- **Levels**: the levels for the game, each a list of library events. The solver checks each
-  one at a press every 250 / 375 / 500 ms; **Export all for the game** writes
-  `export const LAB_LEVELS: LevelDef[]` with a proof for every level it can survive.
+- **Levels**: the levels for the game, grouped by mode, each a list of library events. The
+  modes are the game's own, with the game's rules: **Destination** (reach the goal),
+  **Collect All** (every light, any order), **Sequence** (numbered lights in order; the wrong one
+  is a fall) and **Survival** (stay alive for `survive` beats). The goal, lights and start are
+  placed by clicking the board with a tool (Start / Goal / Light / Erase). Outside Survival there
+  is no clock, so `survive` is how far the timeline and the solver look. The solver checks each
+  level at a press every 250 / 375 / 500 ms; **Export all for the game** writes one
+  `LAB_<MODE>: LevelDef[]` list per mode, with a proof for every level it can clear.
 
 ## Text formats
 
@@ -31,7 +36,9 @@ A level (Levels → Script), also how levels are passed around in chats:
 ```
 name Shelter
 id lab1
+mode survival           # destination, collect, sequence or survival
 board 9x6 beat 4 survive 40
+# goal 4,0              (destination)   lights 1,1 6,2 3,4   (collect / sequence, in order)
 rings every=8
 safe x=4 y=2 start=3 every=8
 ~rain start=12          # ~ = switched off, # = a note

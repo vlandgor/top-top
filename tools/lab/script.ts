@@ -1,4 +1,4 @@
-import type { LevelDef, SafeDef, SentryDef, SweepDef } from "../../src/core/types";
+import type { LevelDef, Mode, SafeDef, SentryDef, SweepDef } from "../../src/core/types";
 import { OLD_NAMES, kindById, resolve, showValue, toSafe, toSentry, toSweep, type Entry, type Kind } from "./library";
 
 // ---------------------------------------------------------------------------
@@ -7,7 +7,10 @@ import { OLD_NAMES, kindById, resolve, showValue, toSafe, toSentry, toSweep, typ
 //
 //   name Hot Floor
 //   id s1
+//   mode collect                    (destination, collect, sequence or survival)
 //   board 9x6        beat 4        survive 48      start 3,5
+//   goal 4,0                        (destination)
+//   lights 1,1 6,2 3,4              (collect; in sequence, in order: the first is 1)
 //   wave dir=left start=4 every=10
 //   ~rain start=12 every=3          (a ~ switches an event off)
 //
@@ -17,17 +20,35 @@ import { OLD_NAMES, kindById, resolve, showValue, toSafe, toSentry, toSweep, typ
 // ---------------------------------------------------------------------------
 
 export interface Ev { use: string; p: Record<string, number>; on: boolean }
+/** the modes a lab level can be: the game's own rules decide each one */
+export type LabMode = Extract<Mode, "destination" | "collect" | "sequence" | "survival">;
+export const MODES: { id: LabMode; name: string; rule: string; prefix: string }[] = [
+  { id: "destination", name: "Destination", rule: "Get either boot onto the goal.", prefix: "d" },
+  { id: "collect", name: "Collect All", rule: "Pick up every light, in any order.", prefix: "c" },
+  { id: "sequence", name: "Sequence", rule: "Pick up the numbered lights in order; the wrong one is a fall.", prefix: "s" },
+  { id: "survival", name: "Survival", rule: "Stay alive until the clock runs out.", prefix: "r" },
+];
+export const modeInfo = (m: LabMode) => MODES.find(x => x.id === m)!;
+
 export interface LabLevel {
   /** the level's id in the game, e.g. "s1" */
   id: string;
-  name: string; w: number; h: number; beat: number; survive: number;
+  mode: LabMode;
+  /** destination: the goal tile */
+  goal: [number, number] | null;
+  /** collect / sequence: the lights; in sequence their order is the order to pick them up */
+  lights: [number, number][];
+  name: string; w: number; h: number; beat: number;
+  /** survival: beats to stay alive. Other modes have no clock: this is how far the timeline
+   *  and the solver look (a level that can't be cleared by then counts as not clearable) */
+  survive: number;
   /** the left boot; the right one starts beside it. null = bottom middle */
   start: [number, number] | null;
   events: Ev[];
 }
 export interface Problem { line: number; msg: string }
 
-export const BLANK: LabLevel = { id: "", name: "Untitled", w: 9, h: 6, beat: 4, survive: 48, start: null, events: [] };
+export const BLANK: LabLevel = { id: "", mode: "survival", goal: null, lights: [], name: "Untitled", w: 9, h: 6, beat: 4, survive: 48, start: null, events: [] };
 
 const num = (s: string) => { const v = Number(s); return Number.isFinite(v) ? v : NaN; };
 const fmt = (v: number) => Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100);
@@ -87,6 +108,17 @@ export function parseLevelScript(text: string, lib: Entry[]): { lv: LabLevel; pr
     }
     // settings can share a line: board 9x6 beat 4 survive 48 start 3,5
     const t = s.split(/\s+/);
+    if (t[0] === "mode") {
+      if (MODES.some(m => m.id === t[1])) lv.mode = t[1] as LabMode;
+      else problems.push({ line, msg: `mode is one of: ${MODES.map(m => m.id).join(", ")}` });
+      return;
+    }
+    if (t[0] === "goal" || t[0] === "lights") {
+      const pts: [number, number][] = [];
+      for (const v of t.slice(1)) { const m = /^(\d+),(\d+)$/.exec(v); if (m) pts.push([+m[1], +m[2]]); else problems.push({ line, msg: `"${v}" should look like 3,5` }); }
+      if (t[0] === "goal") lv.goal = pts[0] ?? null; else lv.lights.push(...pts);
+      return;
+    }
     if (["board", "beat", "survive", "start"].includes(t[0])) {
       for (let j = 0; j < t.length; j += 2) {
         const key = t[j], v = t[j + 1] ?? "";
@@ -113,7 +145,9 @@ export function evLine(e: Ev, lib: Entry[]): string {
 }
 
 export function levelScript(lv: LabLevel, lib: Entry[]): string {
-  const head = `name ${lv.name}\n${lv.id ? `id ${lv.id}\n` : ""}board ${lv.w}x${lv.h} beat ${lv.beat} survive ${lv.survive}${lv.start ? ` start ${lv.start[0]},${lv.start[1]}` : ""}`;
+  const head = `name ${lv.name}\n${lv.id ? `id ${lv.id}\n` : ""}mode ${lv.mode}\nboard ${lv.w}x${lv.h} beat ${lv.beat} survive ${lv.survive}${lv.start ? ` start ${lv.start[0]},${lv.start[1]}` : ""}`
+    + (lv.mode === "destination" && lv.goal ? `\ngoal ${lv.goal[0]},${lv.goal[1]}` : "")
+    + ((lv.mode === "collect" || lv.mode === "sequence") && lv.lights.length ? `\nlights ${lv.lights.map(p => p.join(",")).join(" ")}` : "");
   return head + "\n" + lv.events.map(e => evLine(e, lib)).join("\n") + "\n";
 }
 
@@ -149,12 +183,33 @@ export function startOf(lv: LabLevel): [number, number] {
   return [Math.floor(lv.w / 2) - 1, lv.h - 1];
 }
 
-/** the level as the game writes it: a survival LevelDef with the events resolved */
+/** what a level still needs before it can be played in its mode, or "" */
+export function missing(lv: LabLevel): string {
+  if (lv.mode === "destination" && !placed(lv).goal) return "Place a goal (Goal tool, then click the board).";
+  if ((lv.mode === "collect" || lv.mode === "sequence") && !placed(lv).lights.length) return "Place some lights (Light tool, then click the board).";
+  return "";
+}
+
+/** the goal and lights that are on the board and not under the start: what the level really has */
+export function placed(lv: LabLevel){
+  const [ax, ay] = startOf(lv);
+  const ok = ([x, y]: [number, number]) => x >= 0 && y >= 0 && x < lv.w && y < lv.h && !(y === ay && (x === ax || x === ax + 1));
+  const seen = new Set<string>();
+  const lights = lv.lights.filter(p => ok(p) && !seen.has(p.join()) && seen.add(p.join()) && !(lv.goal && p[0] === lv.goal[0] && p[1] === lv.goal[1]));
+  return { goal: lv.goal && ok(lv.goal) ? lv.goal : null, lights: lv.mode === "sequence" ? lights.slice(0, 9) : lights };
+}
+
+/** the level as the game writes it: a LevelDef of its mode, with the events resolved */
 export function toLevelDef(lv: LabLevel, lib: Entry[], only?: (e: Ev, i: number) => boolean): LevelDef {
   const rows = Array.from({ length: lv.h }, () => ".".repeat(lv.w).split(""));
   const [ax, ay] = startOf(lv);
   rows[ay][ax] = "A"; rows[ay][ax + 1] = "B";
-  const def: LevelDef = { id: lv.id || "lab", name: lv.name, mode: "survival", survive: lv.survive, beat: lv.beat, map: rows.map(r => r.join("")) };
+  const pl = placed(lv);
+  if (lv.mode === "destination" && pl.goal) rows[pl.goal[1]][pl.goal[0]] = "G";
+  if (lv.mode === "collect") for (const [x, y] of pl.lights) rows[y][x] = "o";
+  if (lv.mode === "sequence") pl.lights.forEach(([x, y], i) => { rows[y][x] = String(i + 1); });
+  const def: LevelDef = { id: lv.id || "lab", name: lv.name, mode: lv.mode, beat: lv.beat, map: rows.map(r => r.join("")) };
+  if (lv.mode === "survival") def.survive = lv.survive;
   const sweeps: SweepDef[] = [], sentries: SentryDef[] = [], safes: SafeDef[] = [];
   lv.events.forEach((e, i) => {
     if (!e.on || (only && !only(e, i))) return;
