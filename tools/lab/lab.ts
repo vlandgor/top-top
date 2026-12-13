@@ -805,6 +805,24 @@ async function importText(text: string, what: string){
   changed(); toast(`Imported ${pack.levels.length} level${pack.levels.length > 1 ? "s" : ""}`, { undo: true });
 }
 
+/** a pack that comes with the lab is added to the levels once, the first time this lab sees it */
+function addNewPacks(){
+  let seen: string[] = [];
+  try { seen = JSON.parse(store.get("topTopLab.packsSeen") || "[]"); } catch { /* */ }
+  for (const p of PACKS) {
+    if (seen.includes(p.id)) continue;
+    const pack = readPack(p.text);
+    lib.push(...pack.lib.filter(e => !lib.some(x => x.name === e.name)));
+    for (const { lv } of pack.levels) {
+      const at = lv.id ? levels.findIndex(l => l.id === lv.id) : -1;
+      if (at >= 0) levels[at] = lv; else levels.push(lv);
+    }
+    seen.push(p.id);
+    setTimeout(() => toast(`New: ${esc(p.name)}, added to your levels`, { undo: true }), 300);
+  }
+  store.set("topTopLab.packsSeen", JSON.stringify(seen));
+}
+
 // ---- backup ----------------------------------------------------------------------------------
 function backupText(){
   return `# Top Top Lab backup\n\n## library\n${libraryScript(lib)}\n` + levels.map(l => `## level\n${levelScript(l, lib)}`).join("\n");
@@ -1091,6 +1109,9 @@ function clockText(){
 
 // ---- start -------------------------------------------------------------------------------
 function init(){
+  const before = snapCur;
+  addNewPacks();
+  if (snapNow() !== before) { save(); undoStack.push(before); snapCur = snapNow(); }
   build(); render();
   const stage = $("stage");
   stage.addEventListener("pointerdown", e => {
