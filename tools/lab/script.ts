@@ -224,3 +224,12 @@ export function toLevelDef(lv: LabLevel, lib: Entry[], only?: (e: Ev, i: number)
   if (safes.length) def.safes = safes;
   return def;
 }
+
+/** a pack, in the Backup text format (## library, then ## level blocks): its library and levels */
+export function readPack(text: string){
+  const blocks = text.split(/^## /m).slice(1);
+  const libBlock = blocks.find(b => b.startsWith("library"));
+  const lib = parseLibrary((libBlock || "library\n").replace(/^library\n/, "")).lib;
+  const levels = blocks.filter(b => b.startsWith("level")).map(b => parseLevelScript(b.replace(/^level\n/, ""), lib));
+  return { lib, levels };
+}

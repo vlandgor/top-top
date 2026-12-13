@@ -49,6 +49,21 @@ A choice is written as its word (`dir=left`, `path=loop`, `shape=lines`).
 
 The lab keeps its data in the browser (localStorage); **Backup** copies everything as text.
 
+## Packs and checking a curve
+
+`packs/` holds level packs in the Backup text format; they are built into the lab and offered
+under **Import levels…** (`packs/survival.txt`: the 30 Survival levels). To tune a pack:
+
+```
+npx vite-node tools/lab/check-pack.ts tools/lab/packs/survival.txt
+npx vite-node tools/lab/try-variants.ts tools/lab/packs/survival.txt "Level name" "old line" "variant" …
+```
+
+`check-pack` prints, per level, whether the solver beats it at 500 / 375 / 250 ms, the presses it
+needs and its **room** (`room.ts`): how many ways through there are at the narrowest moment at
+375 ms. Room is the best single number for how hard a level feels; a curve is a falling room
+with breathers.
+
 ## Files
 
 - `library.ts`: the built-in kinds, their settings and how they become `SweepDef` /
@@ -56,4 +71,5 @@ The lab keeps its data in the browser (localStorage); **Backup** copies everythi
   rules).
 - `script.ts`: the text formats and turning a lab level into a `LevelDef`.
 - `lab.ts`: the page: board, timeline, panels, solver checks, export, backup.
-- `index.html`: the page's markup and styles; `build.mjs` bundles `lab.ts` into it.
+- `index.html`: the page's markup and styles; `build.mjs` bundles `lab.ts` (and the packs) into it.
+- `check-pack.ts`, `try-variants.ts`, `room.ts`: measuring and tuning packs from the command line.

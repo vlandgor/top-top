@@ -5,7 +5,8 @@ import { encodeProof, solve, type Action } from "../../src/game/solver";
 import { parseLevel } from "../../src/levels/parse";
 import { drawBoot } from "../../src/render/boot";
 import { KINDS, SENTRY_PATHS, STARTER, kindById, resolve, showValue, shows, type Entry, type Kind } from "./library";
-import { BLANK, MODES, evLine, levelScript, libraryScript, missing, modeInfo, parseLevelScript, parseLibrary, placed, startOf, toLevelDef, type Ev, type LabLevel, type LabMode } from "./script";
+import SURVIVAL_PACK from "./packs/survival.txt";
+import { readPack, BLANK, MODES, evLine, levelScript, libraryScript, missing, modeInfo, parseLevelScript, parseLibrary, placed, startOf, toLevelDef, type Ev, type LabLevel, type LabMode } from "./script";
 
 // ---------------------------------------------------------------------------
 // TOP TOP LAB — a level workshop outside the game, so timing can be tuned without a build.
@@ -644,7 +645,7 @@ function levelList(){
     + `<button id="lvNew" class="pri" title="a new level${lvFilter === "all" ? "" : " in " + modeInfo(lvFilter).name}">+ New</button>`
     + `<button id="lvDup" title="duplicate this level">Duplicate</button><button id="lvUp" title="move up in its mode">↑</button><button id="lvDn" title="move down in its mode">↓</button>`
     + `<button id="lvDel" class="warn" title="delete this level">Delete…</button></div>`
-    + `<button id="lvExport" class="pri wide">Export all for the game</button></div>`;
+    + `<div class="acts"><button id="lvImport" class="wide" title="add levels from a pack or pasted text">Import levels…</button><button id="lvExport" class="pri wide">Export all for the game</button></div></div>`;
   return h;
 }
 
@@ -764,6 +765,45 @@ async function exportAll(){
   renderListOnly();
 }
 function renderListOnly(){ if (room === "levels") { const sc = $("listBody")?.scrollTop ?? 0; $("list").innerHTML = levelList(); if ($("listBody")) $("listBody").scrollTop = sc; wire(); } }
+
+// ---- importing levels: a pack that comes with the lab, or pasted text ------------------------
+const PACKS = [{ id: "survival", name: "Survival: 30 levels", about: "A full Survival curve: learn, combine, master, with a boss every 10 and breathers between.", text: SURVIVAL_PACK }];
+function openImport(){
+  showDialog(`<h2>Import levels</h2><p class="hint">Levels are added to yours. A level with the same id as one you have replaces it; library events you don't have yet are added.</p>`
+    + PACKS.map(p => `<button class="pick" data-pack="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.about)}</small></button>`).join("")
+    + `<h4>Or paste levels</h4><p class="hint">The Backup or Script format: <code>## level</code> blocks, with an optional <code>## library</code>. One level's script works too.</p><textarea id="imText" spellcheck="false" rows="10"></textarea><p id="imNote" class="note bad"></p>`
+    + `<div class="acts end"><button data-close>Cancel</button><button id="imGo" class="pri">Import the text</button></div>`, true);
+  $("dlgBody").querySelectorAll<HTMLElement>("[data-pack]").forEach(b => b.onclick = () => importText(PACKS.find(p => p.id === b.dataset.pack)!.text, PACKS.find(p => p.id === b.dataset.pack)!.name));
+  $("imGo").onclick = () => {
+    const t = $<HTMLTextAreaElement>("imText").value.trim();
+    if (!t) { $("imNote").textContent = "Paste some levels first."; return; }
+    importText(/^## /m.test(t) ? t : `## level\n${t}`, "the text");
+  };
+}
+async function importText(text: string, what: string){
+  const pack = readPack(text);
+  if (!pack.levels.length) { toast("No levels found in that text", { bad: true }); return; }
+  const newLib = pack.lib.filter(e => !lib.some(x => x.name === e.name));
+  const clash = pack.lib.filter(e => lib.some(x => x.name === e.name && libraryScript([x]) !== libraryScript([e]))).map(e => e.name);
+  const replace = pack.levels.filter(({ lv }) => lv.id && levels.some(l => l.id === lv.id)).length;
+  const problems = pack.levels.reduce((n, l) => n + l.problems.length, 0);
+  const ok = await ask(`Import ${pack.levels.length} level${pack.levels.length > 1 ? "s" : ""}?`,
+    `From ${esc(what)}: ${pack.levels.length - replace} new${replace ? `, ${replace} replacing levels with the same id` : ""}${newLib.length ? `, ${newLib.length} new library event${newLib.length > 1 ? "s" : ""}` : ""}.`
+    + (clash.length ? ` Your library already has ${clash.map(esc).join(", ")} with other settings: yours are kept.` : "")
+    + (problems ? ` <span class="bad">${problems} line${problems > 1 ? "s" : ""} had problems and are skipped.</span>` : ""),
+    "Import", false);
+  if (!ok) return;
+  lib.push(...newLib);
+  let last = lvSel;
+  for (const { lv } of pack.levels) {
+    const at = lv.id ? levels.findIndex(l => l.id === lv.id) : -1;
+    if (at >= 0) { levels[at] = lv; last = at; } else { levels.push(lv); last = levels.length - 1; }
+  }
+  lvSel = last; open = -1; solo = -1; from = 0;
+  const modes = new Set(pack.levels.map(l => l.lv.mode));
+  if (modes.size === 1 && lvFilter !== "all") lvFilter = [...modes][0];
+  changed(); toast(`Imported ${pack.levels.length} level${pack.levels.length > 1 ? "s" : ""}`, { undo: true });
+}
 
 // ---- backup ----------------------------------------------------------------------------------
 function backupText(){
@@ -977,6 +1017,7 @@ function wire(){
     lvSel = clamp(lvSel, 0, levels.length - 1); open = -1; solo = -1; changed(); toast(`Deleted “${esc(lv.name)}”`, { undo: true });
   });
   one("lvExport", () => { void exportAll(); });
+  one("lvImport", openImport);
   // ---- level panel
   all("[data-tab]", el => { tab = el.dataset.tab as LvTab; applyNote = ""; render(); });
   all("[data-open]", (el, e) => {

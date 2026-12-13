@@ -1,0 +1,265 @@
+# Top Top Lab pack: Survival, 30 levels. Import it in the lab: Levels -> Import levels.
+#
+# Three acts of ten, each ending in a boss, with a breather after each boss and before the last.
+#   1-10  learn the floor: one new event per level (wave, side wave, rain, sentry, two waves,
+#         the first safe zone, lines, pulse, checker), on small, slow boards. Boss: Ring Night,
+#         rings you can only outlast in the green columns.
+#   11-20 combine: bombs, the beam, crosses, snakes, waterfalls; a calm Rain Lanes, then a
+#         moving safe pad, the spiral, crossing lines. Boss: Storm Front, everything at once
+#         with a random shelter for the rings.
+#   21-30 master: faster and longer, random shelters, crossfire, heavy rain, Calm Before as the
+#         last breath, then minefields, closing rings, snakes in the rain, Overload, Last Stand.
+#
+# Measured with tools/lab/check-pack.ts (the game's solver; "room" = ways through at the
+# narrowest moment at a press every 375 ms, 1 = one exact path):
+#   room:   159 180 143 109 76 84 40 33 23 5 | 40 33 25 25 13 110 23 21 16 4 | 23 12 10 8 22 7 5 3 2 1
+#   length: 16 -> 64 beats; every level survivable at 375 ms; from 19 on, not at 500 ms.
+
+## library
+
+## level
+name First Wave
+id r1
+mode survival
+board 7x5 beat 6 survive 16
+wave start=4 every=8 warn=4 gapAt=2 gapMove=0
+
+## level
+name Side Step
+id r2
+mode survival
+board 8x5 beat 5 survive 20
+wave dir=right every=8 warn=4 gapAt=1
+
+## level
+name Drizzle
+id r3
+mode survival
+board 8x6 beat 5 survive 24
+rain every=4 density=0.15 warn=3
+
+## level
+name Patrol
+id r4
+mode survival
+board 8x5 beat 5 survive 22
+sentry at=2
+wave start=8 every=10 gapAt=3
+
+## level
+name Both Ways
+id r5
+mode survival
+board 7x5 beat 6 survive 18
+wave start=4 every=10 warn=4 gapAt=1 gapMove=0
+wave dir=up start=9 every=10 warn=4 gapAt=4 gapMove=0
+
+## level
+name Shelter
+id r6
+mode survival
+board 8x6 beat 5 survive 24
+rings start=6 every=8
+safe w=4 h=2 start=5 every=8 last=6 warn=3
+
+## level
+name Gates
+id r7
+mode survival
+board 9x6 beat 5 survive 28
+lines every=4
+sentry path=column at=4
+
+## level
+name Heartbeat
+id r8
+mode survival
+board 8x5 beat 5 survive 24
+pulse every=8 warn=4 gapAt=0 gapMove=2
+
+## level
+name Checkers
+id r9
+mode survival
+board 8x6 beat 5 survive 24
+checker every=6 warn=3
+
+## level
+name Ring Night
+id r10
+mode survival
+board 9x6 beat 4 survive 32
+rings start=6 every=8
+safe shape=lines dir=columns at=0 n=2 spacing=8 start=8 every=8 last=4 warn=3
+sentry at=0
+
+## level
+name Bombs Away
+id r11
+mode survival
+board 9x6 beat 5 survive 28
+bombs every=4
+
+## level
+name Lighthouse
+id r12
+mode survival
+board 9x7 beat 4 survive 32
+beam lethal=2
+
+## level
+name Plus and Times
+id r13
+mode survival
+board 9x6 beat 4 survive 28
+cross every=4 speed=0.25
+cross shape=x start=6 every=4 speed=0.25
+
+## level
+name Snakes
+id r14
+mode survival
+board 9x6 beat 4 survive 32
+sentry path=loop at=0 len=7
+sentry path=loop at=1 len=5 phase=8
+sentry at=2 len=3 phase=4
+sentry path=column at=4 len=3
+
+## level
+name Waterfalls
+id r15
+mode survival
+board 9x6 beat 4 survive 32
+wave dir=downRight every=8
+wave dir=downLeft start=8 every=8 gapAt=4
+
+## level
+name Rain Lanes
+id r16
+mode survival
+board 9x6 beat 5 survive 30
+rain every=3 density=0.25 warn=2
+safe shape=lines at=1 start=6 every=12 last=6
+
+## level
+name Follow the Light
+id r17
+mode survival
+board 9x6 beat 4 survive 36
+pulse start=6 every=8 gap=0
+safe x=1 y=3 w=2 h=2 every=8 last=4 move=1 warn=4
+
+## level
+name Spiral
+id r18
+mode survival
+board 9x6 beat 4 survive 40
+spiral lethal=4
+sentry at=5
+sentry path=column at=0 phase=3
+
+## level
+name Grid Lock
+id r19
+mode survival
+board 9x6 beat 4 survive 36
+lines every=3
+lines dir=rows start=6 every=4
+
+## level
+name Storm Front
+id r20
+mode survival
+board 10x6 beat 4 survive 44
+wave dir=left every=8
+rain every=4 density=0.15
+rings start=20 every=12
+safe shape=random w=2 h=2 start=20 every=12 last=6 warn=4 seed=2
+
+## level
+name Beacon
+id r21
+mode survival
+board 10x7 beat 4 survive 44
+beam
+rings start=12 every=12
+safe w=2 h=2 start=10 every=12
+
+## level
+name Lucky Spot
+id r22
+mode survival
+board 10x6 beat 4 survive 40
+pulse start=8 every=12 gap=0
+safe shape=random w=2 h=2 start=6 every=12 last=5 warn=5 seed=3
+
+## level
+name Downpour
+id r23
+mode survival
+board 10x6 beat 4 survive 44
+rain every=2 density=0.4 warn=2 seed=3
+
+## level
+name Crossfire
+id r24
+mode survival
+board 10x7 beat 4 survive 44
+wave dir=right every=8
+wave start=4 every=8 gapAt=5
+
+## level
+name Calm Before
+id r25
+mode survival
+board 9x6 beat 5 survive 36
+checker every=4
+sentry at=1
+
+## level
+name Minefield
+id r26
+mode survival
+board 10x7 beat 4 survive 48
+bombs every=2 size=4
+sentry path=loop at=0 len=4
+
+## level
+name Closing In
+id r27
+mode survival
+board 10x7 beat 4 survive 48
+rings dir=in start=6 every=10 speed=1.5
+sentry at=0
+safe start=10 every=12 last=4 warn=4
+wave start=16 every=12
+
+## level
+name Two Snakes
+id r28
+mode survival
+board 11x7 beat 4 survive 52
+sentry path=loop at=0 len=6
+sentry path=loop at=2 len=4 phase=10
+rain every=2 density=0.2
+wave dir=right start=8 every=10
+
+## level
+name Overload
+id r29
+mode survival
+board 11x7 beat 4 survive 56
+lines size=4 every=3
+bombs every=4
+wave dir=up start=12 every=10
+
+## level
+name Last Stand
+id r30
+mode survival
+board 11x7 beat 4 survive 64
+wave dir=downRight every=8
+rings start=16 every=16
+safe shape=random w=3 h=2 start=16 every=16 last=5 warn=4
+rain start=24 every=2 density=0.22
+sentry path=loop at=0 len=5
