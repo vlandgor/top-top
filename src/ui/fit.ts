@@ -24,7 +24,7 @@ const HUD_WHOLE_OR_HIDDEN = ["hMode"];
  */
 const GIVE_WAY: [string, string[]][] = [["hName", ["hGoalLabel", "hDots"]]];
 /** shrunk to fit: the tab rail's labels, and the Play tab's mode names and Play together */
-const SHRINK = "#sMenu .rail .tab > span, #soloModes .smode b, #bCoop .ptext b";
+const SHRINK = "#rail .tab > span, #soloModes .smode b, #bCoop .ptext b";
 const MIN_PX = 7;
 /** rows that scroll sideways */
 const SIDEWAYS: string[] = [];

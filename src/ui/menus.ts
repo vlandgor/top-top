@@ -47,10 +47,20 @@ import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, room
 // ---------------------------------------------------------------------------
 export function $<T extends HTMLElement = HTMLElement>(id: string): T { return document.getElementById(id) as T; }
 
+/** the screens that keep the main menu's tab rail on their left */
+const RAILED = ["sMenu", "sModes", "sLevels", "sRoom", "sHow"];
+/** ... of them, those reached from the Play tab */
+const PLAY_SCREENS = ["sModes", "sLevels", "sRoom"];
+const markTab = (which: string) =>
+  document.querySelectorAll<HTMLElement>("#rail .tab").forEach(b => b.classList.toggle("sel", b.dataset.tab === which));
+
 export function show(id: string | null){
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
   queueMicrotask(fitText);                       // once the caller has filled the screen in
   $("ui").classList.toggle("on", !!id);
+  // the tab rail: on the main menu and the screens reached from it, where Play stays lit
+  $("ui").classList.toggle("railed", !!id && RAILED.includes(id));
+  if (id && PLAY_SCREENS.includes(id)) markTab("play");
   const inLevel = !id || id === "sPause" || id === "sWin";
   $("bLeft").classList.toggle("off", !inLevel);
   $("bRight").classList.toggle("off", !inLevel);
@@ -87,7 +97,7 @@ function setTeamChips(){
 
 // ---- the main menu ----------------------------------------------------------------------------
 /** the main menu's tabs that are built so far, each a pane under the shared top line */
-type Tab = "play" | "boots" | "friends" | "settings";
+export type Tab = "play" | "boots" | "friends" | "settings";
 const TABS: Record<Tab, { pane: string }> = { play: { pane: "pPlay" }, boots: { pane: "pBoots" }, friends: { pane: "pFriends" }, settings: { pane: "pSet" } };
 let tab: Tab = "play";
 
@@ -97,7 +107,7 @@ export function goMenu(which: Tab = "play"){
   tab = which;
   leaveFriends();
   for (const k of Object.keys(TABS) as Tab[]) $(TABS[k].pane).classList.toggle("on", k === which);
-  document.querySelectorAll<HTMLElement>("#sMenu .tab").forEach(b => b.classList.toggle("sel", b.dataset.tab === which));
+  markTab(which);
   $("mTitle").textContent = t(`tab.${which}`);
   $("mSub").textContent = t(`tab.${which}.sub`);
   renderMenu();
@@ -622,9 +632,14 @@ export function initMenus(){
   onAccount(() => { if (screenOn("sMenu") && tab === "play") renderMenuFriends(); });
   // the daily pill's countdown moves on
   setInterval(() => { if (screenOn("sMenu") && tab === "play") renderDaily(); }, 30000);
-  on("tPlay", () => goMenu("play"));
-  on("tBoots", () => goMenu("boots"));
-  on("tFriends", () => goMenu("friends"));
+  // a tab from any screen with the rail; leaving a co-op screen leaves the team as Back does
+  const toTab = (which: Tab) => {
+    if (screenOn("sRoom") || (coop && (screenOn("sModes") || screenOn("sLevels")))) lobbyBack(which);
+    else goMenu(which);
+  };
+  on("tPlay", () => toTab("play"));
+  on("tBoots", () => toTab("boots"));
+  on("tFriends", () => toTab("friends"));
   on("bMe", () => goMenu("boots"));
   initHowTo();
   initSandbox();
@@ -632,7 +647,7 @@ export function initMenus(){
   on("bHow", openHowTo);
   // How to play closes back to the tab it was opened from
   on("bHowOk", () => goMenu(tab));
-  on("tSet", () => goMenu("settings"));
+  on("tSet", () => toTab("settings"));
   on("bModesBack", modesBack);
   on("bModeSelect", () => { if (!coop || playable(curMode())) goLevels(curMode()); });
   on("bLevelsBack", () => goModes());

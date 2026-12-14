@@ -1,6 +1,6 @@
 :root{
   /* the margin kept clear around the whole UI, on top of any notch or rounded-corner area */
-  --edge:8px;
+  --edge:8px; --railW:clamp(58px,9vw,76px);
   --inT:calc(var(--edge) + env(safe-area-inset-top)); --inB:calc(var(--edge) + env(safe-area-inset-bottom));
   --inL:calc(var(--edge) + env(safe-area-inset-left)); --inR:calc(var(--edge) + env(safe-area-inset-right));
   --bg:#05080a; --panel:#0c1316; --line:#1a272b; --txt:#e4f4f1; --dim:#7d9692;
@@ -71,12 +71,17 @@ canvas{display:block}
 /* ---- the main menu: a tab rail on the left, the Play tab beside it. No boxes, like the
    in-game HUD: things sit on the background, colour marks what matters, and the only filled
    button is Play. It never scrolls: on short screens everything shrinks to fit ---- */
-#sMenu{flex-direction:row;align-items:stretch;justify-content:flex-start;gap:0;overflow:hidden;text-align:left;
-  --dimmer:#5f716e;--hair:#142024}
+#sMenu{flex-direction:row;align-items:stretch;justify-content:flex-start;gap:0;overflow:hidden;text-align:left}
+#ui{--dimmer:#5f716e;--hair:#142024}
 #sMenu .grow{flex:1}
 /* one pane per tab, under the shared top line */
 .pane{flex:1;min-height:0}
-.rail{position:relative;flex:none;width:clamp(58px,9vw,76px);display:flex;flex-direction:column;align-items:stretch;gap:2px}
+.rail{position:absolute;z-index:2;left:var(--inL);top:var(--inT);bottom:var(--inB);width:var(--railW);display:none;flex-direction:column;align-items:stretch;gap:2px}
+.rail .grow{flex:1}
+/* the rail stays on the main menu and on every screen reached from it; they start beside it */
+#ui.railed .rail{display:flex}
+#ui.railed .screen{padding-left:calc(var(--inL) + var(--railW) + clamp(10px,2.2vw,18px))}
+#ui.railed #sMenu,#ui.railed #sHow{padding-left:calc(var(--inL) + var(--railW))}
 .rail::after{content:"";position:absolute;right:0;top:10%;bottom:10%;width:1px;
   background:linear-gradient(transparent,var(--line) 20%,var(--line) 80%,transparent)}
 .rlogo{font-size:clamp(9px,2.7vh,11px);font-weight:900;letter-spacing:.1em;line-height:1.1;text-align:center;color:#effffc;
@@ -690,3 +695,5 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .sbxcat button.r-maybe{border-left-color:var(--gold,#ffc94a)}
 .sbxcat button.r-drop{border-left-color:var(--red);opacity:.55}
 #sbxCv{flex:1 1 0;width:0;min-width:0;height:100%}
+/* How to play beside the rail on a narrow phone: the task takes its own line over Skip / Next */
+@media (max-width:700px){.hwrow{flex-wrap:wrap;row-gap:6px}#hwTask{flex:1 0 100%}}

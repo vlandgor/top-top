@@ -228,7 +228,11 @@ the in-game HUD's: dark, colour marks what matters, and the only filled button i
 
 - **Tab rail** on the left: Play, Boots, Friends, Awards (shown, marked *soon*), and Settings
   at the bottom. The selected tab glows, with a short rail at the screen edge like the boot
-  buttons in a level.
+  buttons in a level. The rail stays on every screen reached from the menu, too: Game modes,
+  a mode's levels, the co-op lobby (Play stays lit) and How to play. A tab from there goes
+  straight to that tab; from the lobby or the co-op modes and levels it leaves the team first,
+  as Back does (the host is asked first when friends are in it). Levels, results and pause have
+  no rail: they are the game, not the menu.
 - **Top line**, like the HUD: the tab's name, your coins in gold, your boots and how many solo
   levels you've cleared (tap them for Boots), and *How to play*.
 - **Tabs** switch in place: the rail and the top line stay, only the content beside them

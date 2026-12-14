@@ -14,7 +14,7 @@ import { save, writeSave } from "../storage/save";
 import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
 import { A } from "../net/account";
 import { INVITE_MS, invite, leave, myId, netNow, onHosting, onParty, onPartyMsg, P, partySend, publishLobby, uninvite, type SeatWire } from "../net/party";
-import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, toast } from "./menus";
+import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, toast, type Tab } from "./menus";
 import { fitHud } from "./fit";
 
 // ---------------------------------------------------------------------------
@@ -271,14 +271,15 @@ function renderTeam(){
 }
 
 /** leaving the lobby: a guest leaves the team; a host with friends ends it for them, if sure */
-export function lobbyBack(){
+/** leave the lobby (and the team, as host asking first if friends are in it) for the main menu, on tab `to` */
+export function lobbyBack(to: Tab = "play"){
   const friends = others.some(o => isPerson(o) || isInvited(o));
   if (P.role === "host" && friends && !confirm(t("coop.endAsk"))) return;
   if (P.role === "host") for (const o of others) if (isInvited(o)) uninvite(o.invited);
   leave();
   others = others.map(o => isPerson(o) || isInvited(o) ? "open" : o);
   keepSlots();
-  goMenu();
+  goMenu(to);
 }
 
 // invites that nobody answered free their seat; the team as the host changes it
