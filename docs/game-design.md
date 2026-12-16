@@ -77,15 +77,33 @@ tiles) and **Bombs** (random 3×3 blasts); sentries on a row, a column, a loop o
 the **Snake**, a sentry with a deadly tail. They are all part of the real hazard rules
 (`game/hazards.ts`), so levels and the solver can use them as they are.
 
+## Colour
+
+One rule, the same on the board and in every menu: **green is safe, red is danger**, and nothing
+else in the game is green or red.
+
+| Colour | Means | Where |
+|---|---|---|
+| Green | safe · go · on · done · online | safe tiles, every action button (Play together, Level, Play, Equip), the selected tab, switches that are on, lessons done, friends online |
+| Red | danger · alert | danger tiles, sentries, hits, lives lost, the clock running out, friend-request badges, errors, Reset progress |
+| Gold | coins | coins, the daily run, prizes, paid-mode locks |
+| Mode colours | which mode | blue, amber, violet, magenta, cyan (see Modes): a mode's lights, goal, HUD and level list |
+| Player colours | who | you are blue; then yellow, magenta, lavender in co-op seat order |
+
+The chrome is neutral cool grey (no tint), so every colour on screen means something. The values
+live in `src/render/theme.ts` for the board and as CSS custom properties (`--safe`, `--danger`,
+`--gold`) in `src/ui/styles/global.css` for the menus. The Play tab's open middle shows the rule
+at a glance: your boots on a green safe pad while a red sweep rolls over the floor.
+
 ## Modes
 
 | Mode | Accent | Goal |
 |---|---|---|
-| Destination | teal | Get either boot onto the goal. |
-| Collect All | coral | Pick up every light. |
-| Sequence | purple | Pick up the numbered lights in order. Touching the wrong one restarts. |
-| Survival | red | Stay alive until the clock runs out. |
-| Waves *(in progress)* | blue | A repeating sweep leaves lights behind it; the next pass washes away what's left. Collect enough of them. |
+| Destination | blue | Get either boot onto the goal. |
+| Collect All | amber | Pick up every light. |
+| Sequence | violet | Pick up the numbered lights in order. Touching the wrong one restarts. |
+| Survival | magenta | Stay alive until the clock runs out. |
+| Waves *(in progress)* | cyan | A repeating sweep leaves lights behind it; the next pass washes away what's left. Collect enough of them. |
 
 Destination, Collect All and Sequence are free; Survival and Waves are paid (see Economy).
 **Endless** (gold) sits beside them on the Play tab: not a mode with levels but a free daily
@@ -135,7 +153,7 @@ together. Solo stays exactly as it is; rooms are a separate menu entry (**Co-op*
 own levels (`src/levels/rooms.ts`).
 
 - **Every player steers their own pair** with the solo movement and buttons. Pairs never
-  block each other; they just overlap. Each pair has its own colour (you are always teal).
+  block each other; they just overlap. Each pair has its own colour (you are always blue).
 - **One team:** the team shares a pool of **lives**: a room's `lives` (5 by default) are for
   two players and grow in proportion (8 for three, 10 for four). A pair that dies loses one,
   sits out 1 s, then comes back at its start once nothing will hit it there for 1.5 s. The
@@ -212,8 +230,8 @@ Across the top, the kinds of item: **Patterns** (the skins), with Colours and Tr
 on the right, the chosen pair with **Equip** (tapping the previewed skin again equips it too).
 The preview switches between **Solo** (your pair walking) and **In a team** (the co-op floor
 with a full team, you in the skin you're looking at and each teammate in another). The
-previewed skin has a teal name and a glowing underline; the one you wear, a dot before its name. A skin is
-the pattern printed on the boots; colour stays who you are (teal solo, your seat's colour in
+previewed skin has a green name and a glowing underline; the one you wear, a dot before its name. A skin is
+the pattern printed on the boots; colour stays who you are (blue solo, your seat's colour in
 co-op) and the pattern is drawn in it, so every skin works for every player. In co-op each bot
 wears a different skin from yours, so pairs read apart by pattern as well as colour. Your skin
 also shows in the main menu's top line, and survives Reset progress.
@@ -253,7 +271,7 @@ the in-game HUD's: dark, colour marks what matters, and the only filled button i
     team's pairs stepping in their colours, open seats dashed) and how many are in it; tapping it
     opens the lobby. **Friends** online with what they're doing and *Invite* (as many rows as fit
     whole; nobody online: *Add friends*). Then **Play together**, the one big filled button: a
-    glossy teal gradient with a dark round play icon and *Choose a game · 2 / 4*, and a shine
+    glossy green gradient with a dark round play icon and *Choose a game · 2 / 4*, and a shine
     that sweeps across every few seconds (still when the phone asks for reduced motion). It opens the lobby.
 - **Small screens and long languages:** nothing is cut off (`src/ui/fit.ts`, checked by
   `tools/audit-screens.py` at seven sizes from 568×320 to 1280×800, in every language). The
@@ -353,7 +371,7 @@ action on each row, and your code beside it.
 
 - **The list:** *Requests* (Accept / Decline, newest first), *Online* (with what they're doing:
   in the menus, playing solo, in a co-op room, and Invite), *Offline* (last seen, most recent
-  first), and *Sent* (Cancel). Tapping a friend shows **Remove** in place of Invite. A coral
+  first), and *Sent* (Cancel). Tapping a friend shows **Remove** in place of Invite. A red
   badge on the tab counts requests waiting for you; the top line counts friends online.
 - **Beside it:** your friend code with Copy (and Share where the phone offers it), and **Add by
   code**: six characters, letters and digits without 0 / O / 1 / I. Adding someone who already
@@ -416,7 +434,7 @@ every phone ends on that moment, so tick 0, and every sentry, is the same everyw
 - **Drop-outs:** a guest who leaves mid-room is taken over by a bot on the host. If the host
   leaves, the room ends for everyone (*The host left the team*).
 - **Colours** follow the seats, so every phone shows the same player in the same colour (only
-  the host is teal). Your own skin is drawn on your pair.
+  the host is blue). Your own skin is drawn on your pair.
 - **Not handled yet:** a phone that loses its connection mid-room misses the presses sent
   meanwhile and can drift from the others until the next room.
 

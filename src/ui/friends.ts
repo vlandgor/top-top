@@ -15,8 +15,8 @@ import { goLobby, inviteToTeam, joinTeam } from "./room";
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 /** characters a friend code can have: no 0 / O / 1 / I */
 const CODE_CHARS = /[^A-HJ-NP-Z2-9]/g;
-/** each friend gets a colour of their own (from their id) until their skin is shared */
-const COLORS = ["#ff7a5c", "#a77bff", "#4db8ff", "#ffd166", "#19e3c8"];
+/** each friend gets a colour of their own (from their id) until their skin is shared; never green or red */
+const COLORS = ["#ffb02e", "#a67bff", "#4db2ff", "#ffd23f", "#3de0ff", "#ff6ad5"];
 const colorOf = (id: string) => COLORS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length];
 
 const boots = (c: string) =>

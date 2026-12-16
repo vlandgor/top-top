@@ -10,7 +10,7 @@ import { t } from "../i18n";
 // BOOTS — the main menu's Boots tab: what you wear. The kinds of item across the top (only
 // Patterns so far; Colours and Trails are marked soon), the skins in a grid below, and on the
 // right the chosen one walking alone, or on the co-op floor with a team, with Equip. Your
-// colour doesn't change (teal solo, your seat's colour in co-op); the skin is printed in it.
+// colour doesn't change (your colour solo, your seat's colour in co-op); the skin is printed in it.
 // Every skin is open for now.
 // ---------------------------------------------------------------------------
 

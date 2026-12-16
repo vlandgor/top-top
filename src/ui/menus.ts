@@ -9,7 +9,7 @@ import { newRun, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
 import { drawMenuStage, drawPreview, drawSeat, drawSkinThumb } from "../render/draw";
 import { mySkin } from "../render/skins";
-import { ACCENT, GOLD } from "../render/theme";
+import { ACCENT, C, GOLD, SAFE } from "../render/theme";
 import { leaveMatch, M, pauseMatch, resumeMatch, roomFeeNow, roomRewardNow, clearedBefore } from "../game/match";
 import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
@@ -103,7 +103,7 @@ let tab: Tab = "play";
 
 /** the main menu, on one of its tabs: Play unless told otherwise */
 export function goMenu(which: Tab = "play"){
-  S.screen = "menu"; S.run = null; leaveLevel(); leaveMatch(); setAccent(ACCENT.destination);
+  S.screen = "menu"; S.run = null; leaveLevel(); leaveMatch(); setAccent(SAFE);
   tab = which;
   leaveFriends();
   for (const k of Object.keys(TABS) as Tab[]) $(TABS[k].pane).classList.toggle("on", k === which);
@@ -125,8 +125,8 @@ export function goMenu(which: Tab = "play"){
  * What the open middle features: the first entry whose `show` holds. New content, events and
  * promos go at the top of this list; the boots on the floor are drawn under whichever it is
  */
-const FEATURED: { show: () => boolean; tag: () => string; name: () => string; open: () => void }[] = [
-  { show: () => levelsOf("waves").length > 0, tag: () => t("menu.featNew"), name: () => MODES.find(m => m.id === "waves")!.name,
+const FEATURED: { show: () => boolean; tag: () => string; name: () => string; color: string; open: () => void }[] = [
+  { show: () => levelsOf("waves").length > 0, tag: () => t("menu.featNew"), name: () => MODES.find(m => m.id === "waves")!.name, color: ACCENT.waves,
     open: () => { soloMode = "waves"; goLevels("waves", false); } },
 ];
 const featured = () => FEATURED.find(f => f.show());
@@ -190,7 +190,7 @@ function renderMenu(){
   // the middle and today's run
   const f = featured();
   $("bFeat").hidden = !f;
-  if (f) { $("ftTag").textContent = f.tag(); $("ftName").textContent = f.name(); }
+  if (f) { $("ftTag").textContent = f.tag(); $("ftName").textContent = f.name(); $("bFeat").style.setProperty("--c", f.color); }
   renderDaily();
   // co-op: the team's seats, friends online, Play together
   const seats = menuSeats(), n = teamSize();
@@ -218,13 +218,13 @@ function drawMenu(){
   if (tab === "friends") return;
   const now = performance.now() / 1000;
   const st = fitCanvas("menuStage");
-  if (st) drawMenuStage(st.c, st.w, st.h, now, mySkin());
+  if (st) drawMenuStage(st.c, st.w, st.h, now, mySkin(), featured()?.color);
   const seats = menuSeats();
   $("menuSeats").querySelectorAll("canvas").forEach((cv, i) => {
     const f = fitCanvasEl(cv), s = seats[i];
     if (!f) return;
     if (s) drawSeat(f.c, f.w, f.h, s.color, s.player, now);
-    else { f.c.clearRect(0, 0, f.w, f.h); f.c.fillStyle = "#3a5256"; f.c.font = `600 ${Math.round(f.h * 0.42)}px ui-sans-serif,system-ui`; f.c.textAlign = "center"; f.c.textBaseline = "middle"; f.c.fillText("+", f.w / 2, f.h / 2 + 1); }
+    else { f.c.clearRect(0, 0, f.w, f.h); f.c.fillStyle = C.dim; f.c.font = `600 ${Math.round(f.h * 0.42)}px ui-sans-serif,system-ui`; f.c.textAlign = "center"; f.c.textBaseline = "middle"; f.c.fillText("+", f.w / 2, f.h / 2 + 1); }
   });
 }
 

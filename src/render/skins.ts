@@ -9,7 +9,7 @@ const text = (id: string) => ({
 });
 
 // ---------------------------------------------------------------------------
-// SKINS — the pattern on a pair of boots. Colour says who a pair belongs to (teal is you, each
+// SKINS — the pattern on a pair of boots. Colour says who a pair belongs to (the first player colour is you, each
 // co-op player has their own); the skin is the print on top of it, painted in that colour, so
 // every skin works for every player. All are open for now; unlocking can come later.
 //

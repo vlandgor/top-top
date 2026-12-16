@@ -10,7 +10,7 @@ import { ctx as mainCtx, view } from "./canvas";
 import { drawBoot, type BootStyle } from "./boot";
 import { t } from "../i18n";
 import { mySkin, skinOfPlayer, type Skin } from "./skins";
-import { accentOf, C, GOLD, mix, rgba } from "./theme";
+import { accentOf, C, GOLD, mix, rgba, YOU } from "./theme";
 import { LEVELS } from "../levels/levels";
 import { parseLevel } from "../levels/parse";
 import { ROOMS } from "../levels/rooms";
@@ -86,10 +86,10 @@ export function draw(){
   const skin = mySkin();
   drawPair(r.lv, r.boots, S.anim, heading, (_who, lifted) => dead
     ? { ...DEAD_STYLE, glowSize: L.s * 0.5, skin }
-    : { body: C.boot, edge: C.teal, detail: "#2a8f82", glow: C.teal, glowSize: L.s * (lifted ? 0.6 : 0.3), skin });
+    : playerStyle(YOU, lifted, skin));
   if (isEndless()) drawPops();
   ctx.restore();
-  if (dead) { ctx.fillStyle = rgba(C.hazard, 0.28 * (1 - deadK)); ctx.fillRect(0, 0, view.w, view.h); }
+  if (dead) { ctx.fillStyle = rgba(C.danger, 0.28 * (1 - deadK)); ctx.fillRect(0, 0, view.w, view.h); }
   if (r.status === "won") drawWin(r, accentOf(r.lv.def));
 }
 
@@ -131,7 +131,7 @@ export function drawDemo(c: CanvasRenderingContext2D, w: number, h: number, r: R
   const accent = accentOf(r.lv.def);
   if (r.status === "play") drawNext(r.lv, r.boots, accent);
   const skin = mySkin();
-  drawPair(r.lv, r.boots, null, [0, 0], () => ({ body: C.boot, edge: C.teal, detail: "#2a8f82", glow: C.teal, glowSize: L.s * 0.3, skin }));
+  drawPair(r.lv, r.boots, null, [0, 0], () => playerStyle(YOU, false, skin));
   ctx = mainCtx;
 }
 
@@ -148,7 +148,6 @@ function drawFloor(lv: Level, frac: number, accent: string){
 }
 
 // ---- hazards -----------------------------------------------------------------------------
-const SAFE = "#3dff8f";
 function drawSweeps(lv: Level, beatF: number){
   if (!lv.sweeps.length && !lv.safes.length) return;
   for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
@@ -157,11 +156,11 @@ function drawSweeps(lv: Level, beatF: number){
       const z = safeAt(lv, x, y, Math.floor(beatF)), soft = safeAt(lv, x, y, beatF);
       if (z.safe) {
         const blink = soft.left < 1 ? 0.45 + 0.55 * Math.abs(Math.sin(F.now * 12)) : 1;
-        panel(x, y, rgba(SAFE, 0.55 * blink), L.s * 0.35, 0.1);
-        outline(x, y, rgba(SAFE, 0.9 * blink), 2, 0.06);
+        panel(x, y, rgba(C.safe, 0.55 * blink), L.s * 0.35, 0.1);
+        outline(x, y, rgba(C.safe, 0.9 * blink), 2, 0.06);
         continue;
       }
-      if (soft.soon > 0) outline(x, y, rgba(SAFE, 0.2 + 0.5 * soft.soon), 1.5, 0.06, [L.s * 0.1, L.s * 0.07]);
+      if (soft.soon > 0) outline(x, y, rgba(C.safe, 0.2 + 0.5 * soft.soon), 1.5, 0.06, [L.s * 0.1, L.s * 0.07]);
     }
     let warn = 0, lethal = false;
     for (const sw of lv.sweeps) {
@@ -171,11 +170,11 @@ function drawSweeps(lv: Level, beatF: number){
       if (st.lethal) lethal = true;
       warn = Math.max(warn, soft.warn);
     }
-    if (lethal) { panel(x, y, C.hazard, L.s * 0.5, 0.08); continue; }
+    if (lethal) { panel(x, y, C.danger, L.s * 0.5, 0.08); continue; }
     if (warn > 0) {
       const flick = warn > 0.66 ? 0.5 + 0.5 * Math.sin(F.now * 40) : 1;
-      panel(x, y, rgba(C.hazard, (0.1 + 0.4 * warn) * flick), 0, 0.17);
-      outline(x, y, rgba(C.hazard, 0.25 + 0.5 * warn), 1.5, 0.08);
+      panel(x, y, rgba(C.danger, (0.1 + 0.4 * warn) * flick), 0, 0.17);
+      outline(x, y, rgba(C.danger, 0.25 + 0.5 * warn), 1.5, 0.08);
     }
   }
 }
@@ -185,16 +184,16 @@ function drawSentries(lv: Level, beat: number, frac: number){
     const now = sentryAt(sn, beat), next = sentryAt(sn, beat + 1), prev = sentryAt(sn, beat - 1);
     // telegraph: the next tile lights up as the step comes closer
     if (next.x !== now.x || next.y !== now.y) {
-      outline(next.x, next.y, rgba(C.hazard, 0.2 + 0.6 * frac), 2, 0.12, [L.s * 0.12, L.s * 0.08]);
+      outline(next.x, next.y, rgba(C.danger, 0.2 + 0.6 * frac), 2, 0.12, [L.s * 0.12, L.s * 0.08]);
     }
     // a long sentry's tail: the tiles it was on, as deadly as its head, dimmer toward the end
     for (let j = sn.len - 1; j >= 1; j--) {
       const p = sentryAt(sn, beat - j);
-      panel(p.x, p.y, rgba(C.hazard, 0.95 - 0.35 * j / sn.len), L.s * 0.3, 0.1);
+      panel(p.x, p.y, rgba(C.danger, 0.95 - 0.35 * j / sn.len), L.s * 0.3, 0.1);
     }
     const k = ease(frac / 0.18);                     // a quick slide in at the start of each beat
     const x = prev.x + (now.x - prev.x) * k, y = prev.y + (now.y - prev.y) * k;
-    panel(x, y, C.hazard, L.s * 0.6, 0.08);
+    panel(x, y, C.danger, L.s * 0.6, 0.08);
     panel(x, y, "#ffd3d8", 0, 0.36);
   }
 }
@@ -229,7 +228,7 @@ function drawItems(r: Board, beat: number, accent: string){
       ctx.fillStyle = next ? accent : rgba(accent, 0.22); ctx.fill();
       ctx.shadowBlur = 0;
       ctx.lineWidth = 2; ctx.strokeStyle = accent; ctx.stroke();
-      ctx.fillStyle = next ? "#12062a" : "#e8dcff";
+      ctx.fillStyle = next ? mix(accent, "#000000", 0.85) : mix(accent, "#ffffff", 0.85);
       ctx.font = `800 ${Math.round(s * 0.3)}px ui-sans-serif,system-ui,sans-serif`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(String(it.order), x, y + 1);
@@ -340,16 +339,20 @@ function drawWin(r: Run, accent: string){
 // one with the L / R next-tile marks. A pair that's out flashes red where it died, and its
 // start tiles fill in its colour until it's back.
 const roomHeads: number[][] = [];
-const DEAD_STYLE: BootStyle = { body: "#ff8a95", edge: C.hazard, detail: "#7a1520", glow: C.hazard, glowSize: 20 };
+const DEAD_STYLE: BootStyle = { body: "#ff8a95", edge: C.danger, detail: "#7a1520", glow: C.danger, glowSize: 20 };
+/** a pair of boots in a player's colour: a pale body, the colour on the edge and the glow */
+function tint(color: string): BootStyle {
+  return { body: mix(color, "#ffffff", 0.8), edge: color, detail: mix(color, "#000000", 0.5), glow: color, glowSize: 0 };
+}
 function playerStyle(color: string, lifted: boolean, skin: Skin): BootStyle {
-  return { body: mix(color, "#ffffff", 0.8), edge: color, detail: mix(color, "#000000", 0.5), glow: color, glowSize: L.s * (lifted ? 0.6 : 0.3), skin };
+  return { ...tint(color), glowSize: L.s * (lifted ? 0.6 : 0.3), skin };
 }
 function bigText(text: string, k: number, color: string){
   ctx.save();
   ctx.globalAlpha = Math.max(0, 1 - k);
   ctx.font = `900 ${Math.round(Math.min(view.h * 0.32, 140, (view.w * 1.1) / text.length) * (1 + 0.25 * k))}px ui-sans-serif,system-ui,sans-serif`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.shadowColor = color; ctx.shadowBlur = 30; ctx.fillStyle = "#f2fffd";
+  ctx.shadowColor = color; ctx.shadowBlur = 30; ctx.fillStyle = "#ffffff";
   ctx.fillText(text, view.w / 2, view.h / 2);
   ctx.restore();
 }
@@ -397,13 +400,13 @@ function drawRoom(){
     }
   }
   ctx.restore();
-  if (youOut < RETRY_MS / 1000) { ctx.fillStyle = rgba(C.hazard, 0.22 * (1 - youOut / (RETRY_MS / 1000))); ctx.fillRect(0, 0, view.w, view.h); }
+  if (youOut < RETRY_MS / 1000) { ctx.fillStyle = rgba(C.danger, 0.22 * (1 - youOut / (RETRY_MS / 1000))); ctx.fillRect(0, 0, view.w, view.h); }
   const inPhase = M.now - M.phaseAt;
   if (M.phase === "count") {
     const left = COUNTDOWN_S - inPhase;
     bigText(String(Math.max(1, Math.ceil(left))), 1 - (left - Math.floor(left)), PLAYER_COLORS[Math.max(0, M.you)]);
   } else if (M.phase === "play" && inPhase < 0.6 && r.tick < 6) bigText(t("board.go"), inPhase / 0.6, accentOf(lv.def));
-  if (M.phase === "over") bigText(t(r.status === "won" ? "board.cleared" : r.why === "time" ? "board.time" : "board.out"), Math.max(0, inPhase - 0.5) * 2, r.status === "won" ? accentOf(lv.def) : C.hazard);
+  if (M.phase === "over") bigText(t(r.status === "won" ? "board.cleared" : r.why === "time" ? "board.time" : "board.out"), Math.max(0, inPhase - 0.5) * 2, r.status === "won" ? accentOf(lv.def) : C.danger);
 }
 
 /**
@@ -421,7 +424,7 @@ export function drawLobbyFloor(c: CanvasRenderingContext2D, w: number, h: number
   lv.starts.forEach((pair, i) => {
     const col = seats[i];
     if (!col) {
-      for (const p of pair) outline(p.x, p.y, rgba("#7d9692", 0.4), 1.5, 0.12, [L.s * 0.1, L.s * 0.07]);
+      for (const p of pair) outline(p.x, p.y, rgba(C.dim, 0.6), 1.5, 0.12, [L.s * 0.1, L.s * 0.07]);
       return;
     }
     pair.forEach((p, k) => {
@@ -435,8 +438,8 @@ export function drawLobbyFloor(c: CanvasRenderingContext2D, w: number, h: number
 }
 
 // ---- the customize screen -----------------------------------------------------------------
-/** your boots, in the game's teal, before a skin is put on */
-const YOU_STYLE: BootStyle = { body: C.boot, edge: C.teal, detail: "#2a8f82", glow: C.teal, glowSize: 0 };
+/** your boots, in your colour, before a skin is put on */
+const YOU_STYLE: BootStyle = { body: mix(YOU, "#ffffff", 0.8), edge: YOU, detail: mix(YOU, "#000000", 0.5), glow: YOU, glowSize: 0 };
 
 /** a skin's tile: the pair standing side by side, toes up */
 export function drawSkinThumb(c: CanvasRenderingContext2D, w: number, h: number, skin: Skin, sel: boolean){
@@ -460,7 +463,7 @@ export function drawSkinStage(c: CanvasRenderingContext2D, w: number, h: number,
     c.beginPath(); c.roundRect(ox + i * s + 2, oy + 2, s - 4, s - 4, s * 0.15);
     c.fillStyle = C.tile; c.fill(); c.strokeStyle = C.tileEdge; c.lineWidth = 1; c.stroke();
     c.beginPath(); c.roundRect(ox + i * s + s * 0.18, oy + s * 0.18, s * 0.64, s * 0.64, s * 0.1);
-    c.fillStyle = rgba(C.teal, i === 1 ? 0.12 + 0.2 * pulse : 0.07 + 0.05 * pulse); c.fill();
+    c.fillStyle = rgba(YOU, i === 1 ? 0.12 + 0.2 * pulse : 0.07 + 0.05 * pulse); c.fill();
   }
   const px = ox + s * 1.5, py = oy + s * 0.5, len = s * 0.75;
   const sw = Math.sin(t * 2.4) * Math.PI / 4;
@@ -470,34 +473,75 @@ export function drawSkinStage(c: CanvasRenderingContext2D, w: number, h: number,
 
 // ---- the main menu's Play tab ---------------------------------------------------------------
 /**
- * The open middle of the Play tab, kept for featured content: a soft teal glow on a faint floor
- * grid inside a dashed frame, and your boots in the middle, stepping on the beat. `t` is seconds.
+ * The open middle of the Play tab, kept for featured content. It shows the game's colour
+ * language at a glance: a small floor fading out at its edges, your boots on a green safe pad,
+ * and a red sweep rolling down the floor with its dashed warning one row ahead. The sweep passes
+ * over the safe pad without harming it, and leaves lights in the featured colour behind it.
+ * Everything runs on the beat (two a second). `t` is seconds.
  */
-export function drawMenuStage(c: CanvasRenderingContext2D, w: number, h: number, t: number, skin: Skin){
+export function drawMenuStage(c: CanvasRenderingContext2D, w: number, h: number, t: number, skin: Skin, feature: string = YOU){
   c.clearRect(0, 0, w, h);
-  const cx = w / 2, cy = h * 0.42, r = Math.max(w, h) * 0.55;
-  const glow = c.createRadialGradient(cx, cy, 0, cx, cy, r);
-  glow.addColorStop(0, rgba(C.teal, 0.14)); glow.addColorStop(0.55, rgba(C.teal, 0.04)); glow.addColorStop(1, rgba(C.teal, 0));
-  c.fillStyle = glow; c.fillRect(0, 0, w, h);
-  // the floor grid, fading out from the middle
-  const g = 34, ox = cx % g, oy = cy % g;
-  c.lineWidth = 1;
-  for (let x = ox; x < w; x += g) for (let y = oy; y < h; y += g) {
-    const d = Math.hypot((x - cx) / (w * 0.5), (y - cy) / (h * 0.55));
-    const a = 0.5 * Math.max(0, 1 - d);
-    if (a <= 0.01) continue;
-    c.strokeStyle = rgba("#2a5a55", a);
-    c.beginPath(); c.moveTo(x + 0.5, y); c.lineTo(x + 0.5, y + g); c.moveTo(x, y + 0.5); c.lineTo(x + g, y + 0.5); c.stroke();
-  }
-  // the frame that keeps the space
-  c.setLineDash([4, 4]); c.strokeStyle = "#1b3532"; c.lineWidth = 1;
+  const COLS = 8, ROWS = 5, CYCLE = 9;               // a sweep takes ROWS beats, then rests
+  const s = Math.floor(Math.min((w - 24) / COLS, (h * 0.66) / ROWS, 46));
+  const bx = Math.round((w - s * COLS) / 2), by = Math.round(h * 0.4 - (s * ROWS) / 2);
+  const mx = w / 2, my = by + (s * ROWS) / 2;
+  // a soft pool of light in your colour behind the floor
+  const pool = c.createRadialGradient(mx, my, 0, mx, my, Math.max(w, h) * 0.55);
+  pool.addColorStop(0, rgba(YOU, 0.1)); pool.addColorStop(0.6, rgba(YOU, 0.02)); pool.addColorStop(1, rgba(YOU, 0));
+  c.fillStyle = pool; c.fillRect(0, 0, w, h);
+
+  const beatF = t * 2, beat = Math.floor(beatF), frac = beatF - beat;
+  const step = beat % CYCLE, pulse = Math.exp(-frac * 5);
+  const sweepRow = step < ROWS ? step : -1;          // the row the sweep is on this beat
+  const warnRow = sweepRow >= 0 ? sweepRow + 1 : step === CYCLE - 1 ? 0 : -1;
+  const isPad = (x: number, y: number) => y === 2 && (x === 3 || x === 4);
+  // lights: tiles the sweep has passed this cycle light up in the featured colour
+  const LIGHTS = [[1, 0], [6, 1], [0, 3], [5, 4], [2, 4], [7, 2]];
+  const lit = (x: number, y: number) => LIGHTS.some(([a, b]) => a === x && b === y) && (step < ROWS ? y < step : true);
+
+  const tile = (x: number, y: number) => {
+    const px = bx + x * s, py = by + y * s;
+    // the floor fades out toward its edges, so it reads as a glimpse, not a level
+    const d = Math.hypot((x + 0.5 - COLS / 2) / (COLS * 0.55), (y + 0.5 - ROWS / 2) / (ROWS * 0.62));
+    const a = Math.max(0, Math.min(1, 1.35 - d * 1.25));
+    if (a <= 0.02) return;
+    c.globalAlpha = a;
+    const box = (inset: number, r: number) => { c.beginPath(); c.roundRect(px + s * inset, py + s * inset, s - 2 * s * inset, s - 2 * s * inset, s * r); };
+    box(0.035, 0.14); c.fillStyle = C.tile; c.fill(); c.lineWidth = 1; c.strokeStyle = C.tileEdge; c.stroke();
+    if (isPad(x, y)) {                                  // safe: green, and brighter while the sweep passes over it
+      const shield = y === sweepRow ? 1 : 0;
+      c.shadowColor = C.safe; c.shadowBlur = s * (0.3 + 0.4 * shield);
+      box(0.1, 0.1); c.fillStyle = rgba(C.safe, 0.42 + 0.25 * shield); c.fill(); c.shadowBlur = 0;
+      box(0.06, 0.13); c.lineWidth = 2; c.strokeStyle = rgba(C.safe, 0.9); c.stroke();
+    } else if (y === sweepRow) {                        // danger: the sweep, solid red
+      c.shadowColor = C.danger; c.shadowBlur = s * 0.45;
+      box(0.08, 0.1); c.fillStyle = rgba(C.danger, 0.95 - 0.35 * frac); c.fill(); c.shadowBlur = 0;
+    } else if (y === warnRow) {                         // its warning, one row ahead: dashed and filling in
+      box(0.17, 0.1); c.fillStyle = rgba(C.danger, 0.06 + 0.16 * frac); c.fill();
+      box(0.08, 0.13); c.lineWidth = 1.5; c.strokeStyle = rgba(C.danger, 0.3 + 0.4 * frac);
+      c.setLineDash([s * 0.1, s * 0.07]); c.stroke(); c.setLineDash([]);
+    } else {
+      box(0.17, 0.1); c.fillStyle = rgba(YOU, ((x + y) % 2 ? 0.035 : 0.055) + 0.03 * pulse); c.fill();
+      if (lit(x, y)) {
+        c.shadowColor = feature; c.shadowBlur = s * 0.4;
+        c.beginPath(); c.arc(px + s / 2, py + s / 2, s * 0.14, 0, Math.PI * 2); c.fillStyle = feature; c.fill();
+        c.shadowBlur = 0;
+        c.beginPath(); c.arc(px + s / 2, py + s / 2, s * 0.06, 0, Math.PI * 2); c.fillStyle = rgba("#ffffff", 0.85); c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+  };
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) tile(x, y);
+
+  // the frame that keeps the space for featured content
+  c.setLineDash([4, 4]); c.strokeStyle = C.tileEdge; c.lineWidth = 1;
   c.beginPath(); c.roundRect(0.5, 0.5, w - 1, h - 1, 16); c.stroke(); c.setLineDash([]);
-  // your pair, a boot lifting on each beat
-  const len = Math.min(h * 0.3, w * 0.18), gap = len * 0.36;
+  // your pair on the safe pad, a boot lifting on each beat
+  const len = s * 0.95;
   for (const k of [0, 1]) {
     const lift = Math.max(0, Math.sin((t * 2 + k * 0.5) * Math.PI));
-    drawBoot(c, cx + (k ? gap : -gap), cy - lift * len * 0.04, 0, k === 0, len * (1 + 0.05 * lift),
-      { ...YOU_STYLE, glowSize: len * (0.35 + 0.25 * lift), skin });
+    drawBoot(c, bx + (3.5 + k) * s, by + 2.5 * s - lift * len * 0.04, 0, k === 0, len * (1 + 0.05 * lift),
+      { ...YOU_STYLE, glowSize: len * (0.3 + 0.25 * lift), skin });
   }
 }
 
@@ -508,6 +552,6 @@ export function drawSeat(c: CanvasRenderingContext2D, w: number, h: number, colo
   for (const k of [0, 1]) {
     const lift = Math.max(0, Math.sin((t * 2 + k * 0.5 + player * 0.25) * Math.PI));
     drawBoot(c, w / 2 + (k ? 1 : -1) * len * 0.3, h / 2, 0, k === 0, len,
-      { body: mix(color, "#ffffff", 0.8), edge: color, detail: mix(color, "#000000", 0.5), glow: color, glowSize: len * (0.2 + 0.25 * lift), skin });
+      { ...tint(color), glowSize: len * (0.2 + 0.25 * lift), skin });
   }
 }

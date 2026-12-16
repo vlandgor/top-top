@@ -9,7 +9,7 @@ import { TICK_MS } from "../game/session";
 import { parseLevel } from "../levels/parse";
 import { forPlayers, ROOMS } from "../levels/rooms";
 import { drawLobbyFloor } from "../render/draw";
-import { ACCENT } from "../render/theme";
+import { ACCENT, C } from "../render/theme";
 import { save, writeSave } from "../storage/save";
 import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
 import { A } from "../net/account";
@@ -228,7 +228,7 @@ function renderSlots(){
   view().forEach((v, i) => {
     const b = document.createElement("button");
     b.className = "slot " + (v.kind === "you" || v.kind === "host" ? "you" : v.kind === "open" ? "open" : v.kind === "invited" ? "open invited" : "bot");
-    b.style.setProperty("--c", v.kind === "open" || v.kind === "invited" ? "#3e504d" : colorOf(i));
+    b.style.setProperty("--c", v.kind === "open" || v.kind === "invited" ? C.dim : colorOf(i));
     const [name, sub] = seatText(v);
     b.innerHTML = `<i></i><b>${name}</b><small>${sub}</small>`;
     if (i > 0 && !guest) b.onclick = () => { sfx("click"); tapSeat(i - 1); };

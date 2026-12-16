@@ -50,8 +50,8 @@ export interface Final {
 /** how many past ticks a late press can still be fitted into: 8 s */
 const ROLLBACK = 64;
 
-/** each player's colour, in slot order. The local player is always the first, in the game's teal */
-export const PLAYER_COLORS = ["#19e3c8", "#ffd23f", "#ff5ce1", "#8dff5a"];
+/** each player's colour, in slot order (render/theme.ts): the local player is always the first */
+export { PLAYER_COLORS } from "../render/theme";
 export const COUNTDOWN_S = 3;
 /** seconds the result shows on the board before the results screen */
 const OVER_S = 0.9;

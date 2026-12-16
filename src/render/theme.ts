@@ -1,25 +1,51 @@
 import type { Mode } from "../core/types";
 
-// The palette: a dark LED dance floor. Teal is the game's colour; each mode has an accent.
+// ---------------------------------------------------------------------------
+// THE COLOUR SYSTEM — a dark LED dance floor with neutral, cool-grey chrome.
+//
+// Two colours are LOCKED to a meaning, the same on the board and in every menu:
+//   green (SAFE)   safe tiles · go · on · done · online · every action button
+//   red   (DANGER) danger tiles · hits · alerts · errors · destructive actions
+// Nothing else may be green or red: no mode, no player, no decoration.
+//
+// Everything else is free colour that says WHAT or WHO, never "safe" or "danger":
+//   modes    each mode's accent (its lights, goal, HUD, level list)
+//   players  each player's boots; you are always the first
+//   gold     coins and the daily run
+// The CSS custom properties in ui/styles/global.css mirror these values.
+// ---------------------------------------------------------------------------
+
+/** locked: safe tiles, and everything that means go / on / done */
+export const SAFE = "#3ee07a";
+/** locked: danger tiles, and everything that means hit / alert / destroy */
+export const DANGER = "#ff3b4f";
+/** coins and the daily run */
+export const GOLD = "#ffc83d";
+
 export const C = {
-  bg: "#05080a",
-  tile: "#0a1113",
-  tileEdge: "#132024",
-  teal: "#19e3c8",
-  boot: "#e9fffb",
-  hazard: "#ff3b4e",
+  bg: "#05070a",
+  tile: "#0b0e13",
+  tileEdge: "#171c24",
+  /** quiet lines and empty seats */
+  dim: "#5d6573",
+  safe: SAFE,
+  danger: DANGER,
 };
 
+/** each mode's colour: blues, amber, violet, magenta, cyan; never green or red */
 export const ACCENT: Record<Mode, string> = {
-  destination: "#19e3c8",
-  collect: "#ff7a5c",
-  sequence: "#a77bff",
-  survival: "#ff3b4e",
-  waves: "#4db8ff",
+  destination: "#4db2ff",
+  collect: "#ffb02e",
+  sequence: "#a67bff",
+  survival: "#ff6ad5",
+  waves: "#3de0ff",
 };
 
-/** Endless and coins */
-export const GOLD = "#ffc94d";
+/** each player's colour, in slot order: you are always the first. Never green or red */
+export const PLAYER_COLORS = ["#4db2ff", "#ffd23f", "#ff6ad5", "#b18cff"];
+/** your colour, solo and in the first seat */
+export const YOU = PLAYER_COLORS[0];
+
 /** a level's colour: its mode's, or gold for Endless */
 export const accentOf = (def: { mode: Mode; endless?: boolean }): string => def.endless ? GOLD : ACCENT[def.mode];
 

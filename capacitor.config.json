@@ -3,7 +3,7 @@
   "appName": "Top Top",
   "webDir": "dist",
   "android": {
-    "backgroundColor": "#05080a"
+    "backgroundColor": "#05070a"
   },
   "plugins": {
     "SystemBars": {
