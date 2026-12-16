@@ -101,6 +101,17 @@ export interface SafeDef {
   seed?: number;
 }
 
+/**
+ * A door in a dungeon room: a tile on the board that leads to another room of the wing, or out
+ * of it ("end"). It opens once the room's objective is met (a path room has none), and a door
+ * with a `lock` also needs that key. Arriving through the door from the far side, your boots
+ * stand at `start` ("ax,ay bx,by", left boot first); a door that is never arrived through needs none.
+ */
+export interface DoorDef { at: string; to: string; start?: string; lock?: string }
+
+/** what a dungeon room is for in its wing (docs/dungeon-design.md): it sets the pacing */
+export type RoomKind = "path" | "trial" | "puzzle" | "secret" | "boss";
+
 export interface LevelDef {
   id: string;
   name: string;
@@ -137,6 +148,16 @@ export interface LevelDef {
    * a 4th, each "x,y x,y"
    */
   more?: string[];
+  /**
+   * a dungeon room (levels/wings/): its doors, its kind, keys ("x,y id") that open locked doors
+   * anywhere in the wing, and gems ("x,y"), the optional rewards. A room's map needs no A / B
+   * unless the wing starts in it: you arrive through a door. Its mode sets the objective that
+   * opens the doors; a "destination" room without a G has none (the doors are open at once)
+   */
+  doors?: DoorDef[];
+  kind?: RoomKind;
+  keys?: string[];
+  gems?: string[];
   /** an Endless board (levels/endless.ts): a hit ends the run instead of retrying */
   endless?: boolean;
   /** a one-line tip shown on the level's first attempt */
@@ -165,6 +186,9 @@ export interface Sweep extends Required<Omit<SweepDef, "gaps">> { gaps: number[]
 
 export type Safe = Required<SafeDef>;
 
+export interface Door { x: number; y: number; to: string; lock: string; start: [Vec, Vec] | null }
+export interface Key { x: number; y: number; id: string }
+
 export interface Level {
   def: LevelDef;
   w: number; h: number;
@@ -187,6 +211,10 @@ export interface Level {
   ordered: number;
   /** item indices by tile (y * w + x), so a pickup check only looks where the boots are */
   itemsAt: Map<number, number[]>;
+  /** a dungeon room's doors, keys and gems; empty everywhere else */
+  doors: Door[];
+  keys: Key[];
+  gems: Vec[];
 }
 
 // ---- a run of one level ------------------------------------------------------------------
@@ -207,4 +235,11 @@ export interface Run {
   moves: number;
   /** what the last press did */
   last: { boot: Boot; result: "move" | "back" } | null;
+  /** a dungeon room: the keys held (from the wing, and picked up here), the gems taken here,
+   * and the door the room was left by (-1 while still in it) */
+  keys: string[];
+  gems: boolean[];
+  exit: number;
+  /** a dungeon room solved on an earlier visit: its doors are open from the start */
+  solved: boolean;
 }

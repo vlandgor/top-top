@@ -95,6 +95,34 @@ live in `src/render/theme.ts` for the board and as CSS custom properties (`--saf
 `--gold`) in `src/ui/styles/global.css` for the menus. The Play tab's open middle shows the rule
 at a glance: your boots on a green safe pad while a red sweep rolls over the floor.
 
+## The Dungeon (prototype)
+
+The plan for the game's main feature is in the project doc **dungeon-design.md**: a dungeon of
+**wings**, each a few minutes of rooms joined by doors, the same for solo and teams. Build step 1
+is in: one solo wing, opened from **Settings → Developer → Dungeon**.
+
+- **A room is an ordinary board** (`LevelDef`) with `doors`, and optionally `keys`, `gems` and a
+  `kind` (path, trial, puzzle, secret, boss). Its mode sets the objective that opens the doors:
+  survive, collect, …; a room with nothing to do (a `destination` room without a G) is open at once.
+- **Doors** sit on the board's edge. Open: green with an arrow out (two for the way out of the
+  wing). Shut until the objective is met: grey and barred. Locked: gold with a lock until its key
+  is found. Stepping onto an open door leaves the room, and the next one slides in from that side.
+- **Arriving** through a door, the boots stand at that door's `start`, facing into the room.
+- **Every door is a checkpoint:** a hit starts the room over from where you came in. Keys and gems
+  you picked up before the hit stay found. A room you've solved stays open if you pass back through it.
+- **Keys** (gold) open locked doors anywhere in the wing. **Gems** (white) are the optional finds.
+- **Saving:** the wing is kept at every door, so leaving and coming back goes on from the last door.
+- **The end:** a door to `end` in the boss room. The results show the rooms seen, the gems found and the hits.
+
+`src/game/wing.ts` holds the map logic (pure), `src/levels/wings/` the wings. `tests/wing.test.ts`
+proves every door of every room can be reached from every way in at a human pace, the keys and gems
+can be picked up, the locks hold, and the session plays the whole wing door to door.
+
+**Wing 1, The Threshold:** Entrance → The Long Hall (survive) → Crossroads (the hub). From there,
+north to the Lamp Room (collect) and the Vault (the gold key, a gem); south to the optional Hidden
+Cellar (a gem); east, once you have the key, to the Antechamber (a rest) and The Warden (the boss:
+40 beats of waves, rings with safe pads, and a sentry on the edge).
+
 ## Modes
 
 | Mode | Accent | Goal |

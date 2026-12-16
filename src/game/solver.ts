@@ -1,4 +1,4 @@
-import type { Level, Run } from "../core/types";
+import type { Level, Run, Vec } from "../core/types";
 import { beatOf } from "./hazards";
 import { advance, itemLive, newRun, press } from "./rules";
 
@@ -15,7 +15,7 @@ export type Action = 0 | 1 | 2;
 export interface Solution { actions: Action[]; ticks: number; presses: number }
 
 function clone(r: Run): Run {
-  return { ...r, boots: [{ ...r.boots[0] }, { ...r.boots[1] }], taken: r.taken.slice() };
+  return { ...r, boots: [{ ...r.boots[0] }, { ...r.boots[1] }], taken: r.taken.slice(), keys: r.keys.slice(), gems: r.gems.slice() };
 }
 
 // only the pickups on the board right now can still change anything, so only they go in the key
@@ -28,7 +28,7 @@ function liveItems(lv: Level, beat: number): number[] {
 }
 function key(r: Run, cooldown: number): string {
   const a = r.boots[0], b = r.boots[1];
-  let k = `${a.x},${a.y},${b.x},${b.y},${r.got},${Math.min(r.tick - r.lastMoveTick, cooldown)},`;
+  let k = `${a.x},${a.y},${b.x},${b.y},${r.got},${Math.min(r.tick - r.lastMoveTick, cooldown)},${r.keys.length},`;
   for (const i of liveItems(r.lv, beatOf(r.lv, r.tick))) k += r.taken[i] ? "1" : "0";
   return k;
 }
@@ -38,13 +38,23 @@ export interface SolveOpts {
   maxTicks?: number;
   /** ticks that must pass between presses. 1 = as fast as the game allows; 2 = a human pace */
   cooldown?: number;
+  /**
+   * what counts as done, in place of winning: reaching one door of a dungeon room, a key or a
+   * gem. A run that wins some other way (by another door) is not counted
+   */
+  goal?: (r: Run) => boolean;
+  /** where the run starts, and the keys it holds (a dungeon room) */
+  start?: readonly [Vec, Vec];
+  keys?: readonly string[];
+  solved?: boolean;
 }
 
 export function solve(lv: Level, opts: SolveOpts = {}): Solution | null {
   const maxTicks = opts.maxTicks ?? 1200, cooldown = opts.cooldown ?? 1;
-  const start = newRun(lv);
-  if (start.status === "won") return { actions: [], ticks: 0, presses: 0 };
-  if (start.status === "dead") return null;
+  const start = newRun(lv, { start: opts.start, keys: opts.keys, solved: opts.solved });
+  const done = (r: Run) => opts.goal ? opts.goal(r) : r.status === "won";
+  if (done(start)) return { actions: [], ticks: 0, presses: 0 };
+  if (start.status !== "play") return null;
   // nodes link back to their parent instead of copying the path at every tick
   type Node = { r: Run; parent: Node | null; act: Action; presses: number };
   const pathOf = (n: Node): Action[] => { const p: Action[] = []; for (let c: Node | null = n; c && c.parent; c = c.parent) p.push(c.act); return p.reverse(); };
@@ -60,10 +70,11 @@ export function solve(lv: Level, opts: SolveOpts = {}): Solution | null {
         if (r.status === "play") advance(r);
         if (r.status === "dead") continue;
         const node: Node = { r, parent: n, act, presses: n.presses + (act ? 1 : 0) };
-        if (r.status === "won") {
+        if (done(r)) {
           if (!winner || node.presses < winner.presses) winner = node;
           continue;
         }
+        if (r.status !== "play") continue;
         const k = key(r, cooldown);
         const old = next.get(k);
         if (!old || node.presses < old.presses) next.set(k, node);
@@ -76,8 +87,8 @@ export function solve(lv: Level, opts: SolveOpts = {}): Solution | null {
 }
 
 /** replays a solution through the rules: the test that solver and game agree */
-export function replay(lv: Level, actions: Action[]): Run {
-  const r = newRun(lv);
+export function replay(lv: Level, actions: Action[], opts: { start?: readonly [Vec, Vec]; keys?: readonly string[] } = {}): Run {
+  const r = newRun(lv, opts);
   for (const a of actions) {
     if (r.status !== "play") break;
     if (a) press(r, a === 1 ? 0 : 1);

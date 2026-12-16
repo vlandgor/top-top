@@ -33,6 +33,10 @@ export interface Save {
   endlessToday?: number;
   /** dev builds: 1 = every level, mode and room open (storage/wallet.ts unlockAll); progress is untouched */
   devAll?: number;
+  /** the Dungeon: each wing in progress, where it was left (game/wing.ts WingState) */
+  wings?: Record<string, import("../game/wing").WingState>;
+  /** the Dungeon: each wing cleared, its fewest hits, and every gem ever found in it ("room/index") */
+  wingsDone?: Record<string, { hits: number; gems: string[] }>;
 }
 
 const SAVE_KEY = "topTop.v1";

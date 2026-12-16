@@ -1,7 +1,8 @@
 import type { Boot, Level, Run, Vec } from "../core/types";
 import { COUNTDOWN_S, M, matchTickF, PLAYER_COLORS } from "../game/match";
 import { RESPAWN_TICKS } from "../game/room";
-import { nextTileOf } from "../game/rules";
+import { doorOpen, nextTileOf } from "../game/rules";
+import { END, gemFound } from "../game/wing";
 import { safeAt, sentryAt, sweepAt } from "../game/hazards";
 import { itemLive } from "../game/rules";
 import { isEndless, RETRY_MS, S, tickF, type SwingAnim } from "../game/session";
@@ -80,6 +81,12 @@ export function draw(){
     const a = (0.4 - deadK) * 10;
     ctx.translate(Math.sin(S.now * 90) * a, Math.cos(S.now * 70) * a);
   }
+  // the Dungeon: a new room slides in from the side its door was on
+  const sl = S.wing?.slide;
+  if (sl) {
+    const k = (S.now - sl.t0) / 0.3;
+    if (k < 1) { const e = 1 - ease(k); ctx.translate(sl.dx * view.w * 0.3 * e, sl.dy * view.h * 0.3 * e); ctx.globalAlpha = 1 - 0.85 * e; }
+  }
   drawBoard();
   if (isEndless()) drawBonus(r.lv);
   if (r.status === "play") drawNext(r.lv, r.boots, accentOf(r.lv.def));
@@ -90,7 +97,8 @@ export function draw(){
   if (isEndless()) drawPops();
   ctx.restore();
   if (dead) { ctx.fillStyle = rgba(C.danger, 0.28 * (1 - deadK)); ctx.fillRect(0, 0, view.w, view.h); }
-  if (r.status === "won") drawWin(r, accentOf(r.lv.def));
+  // a door out of a dungeon room isn't a win: only the end of the wing celebrates
+  if (r.status === "won" && (!S.wing || S.wing.st.cleared)) drawWin(r, accentOf(r.lv.def));
 }
 
 /**
@@ -115,6 +123,7 @@ function drawBoard(){
   drawSweeps(lv, beatF);
   drawItems(r, beat, accent);
   if (lv.goal) drawGoal(lv.goal, accent);
+  if (lv.doors.length) drawRoomThings(r as Run);
   drawSentries(lv, beat, frac);
 }
 
@@ -332,6 +341,79 @@ function drawWin(r: Run, accent: string){
     ctx.beginPath(); ctx.arc(cx(p.x), cy(p.y), L.s * (0.5 + kk * 5), 0, Math.PI * 2);
     ctx.lineWidth = 4 * (1 - kk); ctx.strokeStyle = rgba(accent, 1 - kk); ctx.stroke();
   }
+}
+
+// ---- dungeon rooms: doors, keys and gems -------------------------------------------------
+// A door is green when it's open (green = go), with an arrow pointing out of the room (two for
+// the way out of the wing); grey and barred while the room's objective isn't met; gold and
+// locked while its key is missing. Keys are gold; gems are white, the optional finds.
+const GEM = "#ffffff";
+function drawRoomThings(r: Run){
+  const lv = r.lv, s = L.s, t = F.now;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 4);
+  lv.doors.forEach((d, i) => {
+    const x = cx(d.x), y = cy(d.y);
+    // which way is out: the board edge the door sits on
+    const ox = d.x === 0 ? -1 : d.x === lv.w - 1 ? 1 : 0, oy = d.y === 0 ? -1 : d.y === lv.h - 1 ? 1 : 0;
+    const ang = Math.atan2(oy, ox);
+    const locked = !!d.lock && !r.keys.includes(d.lock);
+    if (doorOpen(r, i)) {
+      panel(d.x, d.y, rgba(C.safe, 0.22 + 0.14 * pulse), s * 0.45, 0.08);
+      outline(d.x, d.y, rgba(C.safe, 0.95), 2, 0.05);
+      const end = d.to === END;
+      for (let k = 0; k < (end ? 2 : 1); k++) chevron(x, y, ang, s * 0.2, (k - (end ? 0.5 : 0)) * s * 0.18 + ((t * 2) % 1) * s * 0.06, "#ffffff");
+    } else if (locked) {
+      panel(d.x, d.y, rgba(GOLD, 0.08), 0, 0.1);
+      outline(d.x, d.y, rgba(GOLD, 0.75), 2, 0.05, [s * 0.1, s * 0.07]);
+      lockGlyph(x, y, s * 0.3, GOLD);
+    } else {
+      // shut until the room is cleared: a barred grey door
+      outline(d.x, d.y, rgba(C.dim, 0.9), 2, 0.05);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ang + Math.PI / 2);
+      ctx.strokeStyle = rgba(C.dim, 0.9); ctx.lineWidth = Math.max(2, s * 0.06); ctx.lineCap = "round";
+      for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(k * s * 0.16, -s * 0.22); ctx.lineTo(k * s * 0.16, s * 0.22); ctx.stroke(); }
+      ctx.restore();
+    }
+  });
+  for (const k of lv.keys) {
+    if (r.keys.includes(k.id)) continue;
+    const bob = Math.sin(t * 3 + k.x) * s * 0.04;
+    ctx.save(); ctx.shadowColor = GOLD; ctx.shadowBlur = s * 0.4;
+    keyGlyph(cx(k.x), cy(k.y) + bob, s * 0.5, GOLD);
+    ctx.restore();
+  }
+  lv.gems.forEach((g, i) => {
+    if (r.gems[i]) return;
+    const before = !!S.wing && gemFound(S.wing.st, lv.def.id, i);
+    const x = cx(g.x), y = cy(g.y), z = s * (0.2 + 0.02 * Math.sin(t * 5));
+    ctx.save();
+    ctx.globalAlpha *= before ? 0.3 : 1;            // found on an earlier visit: a faint outline
+    ctx.shadowColor = GEM; ctx.shadowBlur = before ? 0 : s * 0.5;
+    ctx.beginPath(); ctx.moveTo(x, y - z * 1.25); ctx.lineTo(x + z, y); ctx.lineTo(x, y + z * 1.25); ctx.lineTo(x - z, y); ctx.closePath();
+    if (before) { ctx.lineWidth = 1.5; ctx.strokeStyle = GEM; ctx.stroke(); }
+    else { ctx.fillStyle = GEM; ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = rgba("#000000", 0.18); ctx.beginPath(); ctx.moveTo(x, y - z * 1.25); ctx.lineTo(x + z, y); ctx.lineTo(x, y); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+  });
+}
+/** an arrow head pointing along `ang`, pushed `off` along it */
+function chevron(x: number, y: number, ang: number, size: number, off: number, color: string){
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.translate(off, 0);
+  ctx.beginPath(); ctx.moveTo(-size * 0.5, -size); ctx.lineTo(size * 0.5, 0); ctx.lineTo(-size * 0.5, size);
+  ctx.lineWidth = Math.max(2, size * 0.32); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = color; ctx.stroke();
+  ctx.restore();
+}
+function lockGlyph(x: number, y: number, size: number, color: string){
+  ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = Math.max(1.5, size * 0.14);
+  ctx.beginPath(); ctx.arc(x, y - size * 0.1, size * 0.28, Math.PI, 0); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(x - size * 0.42, y - size * 0.1, size * 0.84, size * 0.62, size * 0.1); ctx.fill();
+  ctx.restore();
+}
+function keyGlyph(x: number, y: number, size: number, color: string){
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-Math.PI / 4);
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = Math.max(2, size * 0.12); ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(-size * 0.28, 0, size * 0.18, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-size * 0.1, 0); ctx.lineTo(size * 0.42, 0); ctx.moveTo(size * 0.3, 0); ctx.lineTo(size * 0.3, size * 0.15); ctx.moveTo(size * 0.42, 0); ctx.lineTo(size * 0.42, size * 0.18); ctx.stroke();
+  ctx.restore();
 }
 
 // ---- co-op rooms --------------------------------------------------------------------------

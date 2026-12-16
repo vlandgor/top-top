@@ -95,9 +95,14 @@ export function parseLevel(def: LevelDef): Level {
       for (const q of p) if (q.x < 0 || q.y < 0 || q.x >= w || q.y >= h) throw new Error(`${where} start ${i}: off the board`);
       return [p[0], p[1]];
     });
-  } else {
-    if (!a || !b) throw new Error(`${where}: needs an A and a B`);
+  } else if (a && b) {
     starts = [[a, b]];
+  } else {
+    // a dungeon room you only ever arrive in through a door: it starts where that door puts you
+    const first = def.doors?.find(d => d.start);
+    if (a || b || !first) throw new Error(`${where}: needs an A and a B`);
+    const p = points(first.start!, `${where} door start`);
+    starts = [[p[0], p[1]]];
   }
   for (const [p, q] of starts) if (!isNeighbour(p, q)) throw new Error(`${where}: a pair's boots must be neighbours`);
 
@@ -132,11 +137,32 @@ export function parseLevel(def: LevelDef): Level {
     }
   }
 
+  // a dungeon room: doors on its tiles, keys and gems
+  const onBoard = (q: Vec, what: string) => { if (q.x < 0 || q.y < 0 || q.x >= w || q.y >= h) throw new Error(`${where} ${what}: off the board`); };
+  const doors = (def.doors || []).map((d, i) => {
+    const at = point(d.at, `${where} door ${i}`); onBoard(at, `door ${i}`);
+    let start: [Vec, Vec] | null = null;
+    if (d.start) {
+      const p = points(d.start, `${where} door ${i} start`);
+      if (p.length !== 2 || !isNeighbour(p[0], p[1])) throw new Error(`${where} door ${i}: start needs two neighbouring points`);
+      p.forEach(q => onBoard(q, `door ${i} start`));
+      start = [p[0], p[1]];
+    }
+    return { x: at.x, y: at.y, to: d.to, lock: d.lock || "", start };
+  });
+  const keys = (def.keys || []).map((k, i) => {
+    const [pt, id] = k.trim().split(/\s+/);
+    if (!id) throw new Error(`${where} key ${i}: needs "x,y id"`);
+    const at = point(pt, `${where} key ${i}`); onBoard(at, `key ${i}`);
+    return { x: at.x, y: at.y, id };
+  });
+  const gems = (def.gems || []).map((g, i) => { const at = point(g, `${where} gem ${i}`); onBoard(at, `gem ${i}`); return at; });
+
   const itemsAt = new Map<number, number[]>();
   items.forEach((it, i) => { const k = it.y * w + it.x; itemsAt.set(k, (itemsAt.get(k) || []).concat(i)); });
 
   return {
-    def, w, h, itemsAt, start: starts[0], starts, goal, items, sentries, sweeps, safes,
+    def, w, h, itemsAt, start: starts[0], starts, goal, items, sentries, sweeps, safes, doors, keys, gems,
     beat: def.beat || 4,
     survive: def.survive || 0,
     need: def.need || 0,

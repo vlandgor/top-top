@@ -8,6 +8,7 @@ import { levelReward } from "./economy";
 import { earn, ownsMode, unlockAll } from "../storage/wallet";
 import { E, endlessStep, endlessTick, seedOf, startEndless, today } from "./endless";
 import { endlessLevel } from "../levels/endless";
+import { arrival, keepFinds, leaveRoom, newWing, roomOf, type WingDef, type WingState } from "./wing";
 
 // ---------------------------------------------------------------------------
 // SESSION — the live game around the pure rules: real time, input buffering, instant retry,
@@ -55,7 +56,17 @@ export const S = {
   onWin: null as null | (() => void),
   /** Endless: the run ended on a hit */
   onEndlessOver: null as null | (() => void),
+  /**
+   * The Dungeon: the wing being played, where you are in it, and the hits so far this visit.
+   * A door's way out slides the next room in from that side (`slide`: seconds it started,
+   * and which way); it is null while you play a level or Endless
+   */
+  wing: null as null | { def: WingDef; st: WingState; hits: number; slide: { t0: number; dx: number; dy: number } | null },
+  /** something happened in a dungeon room worth a word: a key, a gem, a shut or locked door */
+  onWingNote: null as null | ((note: WingNote) => void),
 };
+
+export type WingNote = { kind: "key"; id: string } | { kind: "gem"; found: number; of: number } | { kind: "locked"; id: string } | { kind: "shut" } | { kind: "room" };
 
 /** a solo level's number within its mode, 1-based: what its reward is set by */
 export const levelNo = (def: LevelDef): number => levelsOf(def.mode).indexOf(def) + 1;
@@ -106,6 +117,7 @@ function keepEndlessScore(){
 }
 
 export function startLevel(def: LevelDef){
+  S.wing = null;
   const fresh = S.def?.id !== def.id;
   S.def = def; S.lv = parseLevel(def);
   if (fresh) S.attempt = (save.attempts?.[def.id] || 0) + 1;
@@ -114,7 +126,11 @@ export function startLevel(def: LevelDef){
 
 export function restart(){
   if (!S.lv) return;
-  S.run = newRun(S.lv); S.acc = 0; S.buffered = 0; S.anim = null; S.deadAt = 0; S.wonAt = 0;
+  const w = S.wing;
+  // in the Dungeon a room starts over from the door you came in by: every door is a checkpoint
+  S.run = w ? newRun(S.lv, { start: arrival(w.def, w.st), keys: w.st.keys, solved: w.st.solved.includes(w.st.room) }) : newRun(S.lv);
+  S.acc = 0;
+  if (w) { noted.clear(); onDoor = -1; } S.buffered = 0; S.anim = null; S.deadAt = 0; S.wonAt = 0;
   S.pickedAt.clear(); S.lastBeat = -1;
   S.screen = "play";
 }
@@ -150,12 +166,18 @@ function afterChange(gotBefore: number){
     r.taken.forEach((t, i) => { if (t && !S.pickedAt.has(i)) S.pickedAt.set(i, S.now); });
     sfx("pick", r.got);
   }
+  if (S.wing) wingFinds();
   if (r.status === "dead") onDeath();
   else if (r.status === "won") onWon();
 }
 
 function onDeath(){
   S.deadAt = S.now; S.buffered = 0;
+  if (S.wing) {
+    // what you found before the hit stays found; the room starts over from its door
+    S.wing.st = keepFinds(S.wing.st, S.run!); S.wing.hits++;
+    keepWing();
+  }
   if (isEndless()) {
     keepEndlessScore();
     sfx("die");
@@ -170,6 +192,7 @@ function retry(){ S.attempt++; restart(); }
 function onWon(){
   const r = S.run!, id = S.def!.id;
   S.wonAt = S.now;
+  if (S.wing) { leftRoom(); return; }
   bumpAttempts();
   save.done = save.done || {};
   const prev = save.done[id];
@@ -201,6 +224,8 @@ export function update(dt: number){
     return;
   }
   if (r.status === "won") {
+    // a dungeon room left by a door: the next room comes in at once; the end of the wing shows its results
+    if (S.wing && !S.wing.st.cleared) { if (S.now - S.wonAt > 0.12) enterRoom(); return; }
     if (S.onWin && S.now - S.wonAt > 0.7) { S.screen = "won"; S.onWin(); }
     return;
   }
@@ -236,3 +261,80 @@ export function nextLevel(def: LevelDef): LevelDef | null {
   const same = LEVELS.filter(l => l.mode === def.mode);
   return same[same.indexOf(def) + 1] || null;
 }
+
+// ---- the Dungeon: a wing of rooms joined by doors (game/wing.ts, docs/dungeon-design.md) ----
+/**
+ * Play a wing: where it was left, or from its start. `fresh` starts it over. Nothing costs
+ * coins for now: the wing is a prototype (the economy for the Dungeon is still open).
+ */
+export function startWing(def: WingDef, fresh = false){
+  const kept = save.wings?.[def.id];
+  const st = !fresh && kept && !kept.cleared ? kept : newWing(def);
+  S.wing = { def, st, hits: 0, slide: null };
+  S.attempt = 1;
+  keepWing();
+  enterRoom(true);
+}
+
+/** the wing's room you are in, on the board: from its door, sliding in from the way you came */
+function enterRoom(first = false){
+  const w = S.wing!, prev = S.run;
+  const def = roomOf(w.def, w.st.room);
+  if (!first && prev && prev.exit >= 0) {
+    const d = prev.lv.doors[prev.exit];
+    w.slide = { t0: S.now, dx: d.x === 0 ? -1 : d.x === prev.lv.w - 1 ? 1 : 0, dy: d.y === 0 ? -1 : d.y === prev.lv.h - 1 ? 1 : 0 };
+  } else w.slide = null;
+  S.def = def; S.lv = parseLevel(def);
+  restart();
+  S.onWingNote?.({ kind: "room" });
+}
+
+/** you went through a door: keep what the room gave you, then on to the next room or the wing's end */
+function leftRoom(){
+  const w = S.wing!;
+  w.st = leaveRoom(w.st, S.run!);
+  if (w.st.cleared) {
+    save.wingsDone = save.wingsDone || {};
+    const was = save.wingsDone[w.def.id];
+    const gems = [...new Set([...(was?.gems || []), ...w.st.gems])];
+    save.wingsDone[w.def.id] = { hits: Math.min(was?.hits ?? Infinity, w.hits), gems };
+    if (save.wings) delete save.wings[w.def.id];
+    S.reward = 0;
+    writeSave();
+    sfx("win");
+    return;
+  }
+  keepWing();
+  sfx("bonus");
+}
+
+/** the wing as it is now, so leaving and coming back goes on at the last door */
+function keepWing(){
+  const w = S.wing; if (!w || w.st.cleared) return;
+  save.wings = save.wings || {};
+  save.wings[w.def.id] = w.st;
+  writeSave();
+}
+
+/** keys and gems picked up this move, and a word when you stand on a door that won't open */
+let onDoor = -1;
+function wingFinds(){
+  const w = S.wing!, r = S.run!;
+  for (const id of r.keys) if (!w.st.keys.includes(id) && !noted.has(id)) { noted.add(id); sfx("bonus"); S.onWingNote?.({ kind: "key", id }); }
+  r.gems.forEach((got, i) => {
+    const k = `${w.st.room}/${i}`;
+    if (got && !w.st.gems.includes(k) && !noted.has(k)) {
+      noted.add(k); sfx("coin");
+      S.onWingNote?.({ kind: "gem", found: w.st.gems.length + [...noted].filter(n => n.includes("/")).length, of: gemTotal(w.def) });
+    }
+  });
+  const at = r.lv.doors.findIndex(d => r.boots.some(p => p.x === d.x && p.y === d.y));
+  if (at !== onDoor && at >= 0 && r.status === "play") {
+    const d = r.lv.doors[at];
+    S.onWingNote?.(d.lock && !r.keys.includes(d.lock) ? { kind: "locked", id: d.lock } : { kind: "shut" });
+  }
+  onDoor = at;
+}
+/** finds already announced this visit to the room (they join the wing when you leave it or are hit) */
+const noted = new Set<string>();
+const gemTotal = (d: WingDef) => d.rooms.reduce((n, r) => n + (r.gems?.length || 0), 0);

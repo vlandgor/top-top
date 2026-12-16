@@ -6,7 +6,9 @@ import { drawSkinStage } from "../render/draw";
 import { mySkin } from "../render/skins";
 import { resetSave, writeSave } from "../storage/save";
 import { canUnlock, setUnlockAll, unlockAll } from "../storage/wallet";
-import { $ } from "./menus";
+import { $, playWing, wingLine, wingName } from "./menus";
+import { WINGS } from "../levels/wings";
+import { save } from "../storage/save";
 import { openHowTo } from "./howto";
 import { openSandbox } from "./sandbox";
 import { A, connect, onAccount } from "../net/account";
@@ -92,7 +94,9 @@ const SECTIONS: Section[] = [
   {
     // dev builds only: tools for making the game
     id: "dev", name: () => t("set.dev"), peek: () => unlockAll() ? t("set.on") : "", when: canUnlock,
-    body: () => row(t("set.sandbox"), t("set.sandboxSub"), `<span class="send">${CHEVRON}</span>`, "link", "setSandbox")
+    body: () => row(t("set.wing", { name: wingName(WINGS[0]) }), wingLine(WINGS[0]), `<span class="send">${CHEVRON}</span>`, "link", "setWing")
+      + (save.wings?.[WINGS[0].id] ? row(t("set.wingRestart"), t("set.wingRestartSub"), `<span class="send">${CHEVRON}</span>`, "link", "setWingNew") : "")
+      + row(t("set.sandbox"), t("set.sandboxSub"), `<span class="send">${CHEVRON}</span>`, "link", "setSandbox")
       + row(t("set.unlockAll"), t("set.unlockAllSub"), sw("optAll", unlockAll())),
   },
   {
@@ -140,6 +144,10 @@ function wire(){
   if (sfxSw) sfxSw.onclick = () => { setSound(!soundOn()); writeSave(); sfx("click"); render(); };
   const musicSw = document.getElementById("optMusic");
   if (musicSw) musicSw.onclick = () => { setMusic(!musicOn()); writeSave(); sfx("click"); render(); };
+  const wing = document.getElementById("setWing");
+  if (wing) wing.onclick = () => { sfx("click"); playWing(WINGS[0]); };
+  const wingNew = document.getElementById("setWingNew");
+  if (wingNew) wingNew.onclick = () => { sfx("click"); playWing(WINGS[0], true); };
   const sbx = document.getElementById("setSandbox");
   if (sbx) sbx.onclick = () => { sfx("click"); openSandbox(); };
   const how = document.getElementById("setHow");

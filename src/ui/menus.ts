@@ -3,9 +3,10 @@ import { sfx } from "../audio/audio";
 import { MODES, levelById, levelsOf } from "../levels/levels";
 import { parseLevel } from "../levels/parse";
 import { roomsOf } from "../levels/rooms";
-import { endlessOpen, endlessToday, enterLevel, isDone, isEndless, isOpen, leaveLevel, nextLevel, pause, restart, resume, rewardNow, S, startEndlessRun, TICK_MS } from "../game/session";
+import { endlessOpen, endlessToday, enterLevel, isDone, isEndless, isOpen, leaveLevel, nextLevel, pause, restart, resume, rewardNow, S, startEndlessRun, startWing, TICK_MS, type WingNote } from "../game/session";
+import { gemsIn, roomOf, type WingDef } from "../game/wing";
 import { E, msToTomorrow } from "../game/endless";
-import { newRun, progress } from "../game/rules";
+import { newRun, objectiveMet, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
 import { drawMenuStage, drawPreview, drawSeat, drawSkinThumb } from "../render/draw";
 import { mySkin } from "../render/skins";
@@ -16,7 +17,7 @@ import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { enterFriends, initFriendsTab, inviteFriend, leaveFriends, menuFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { drawSandbox, initSandbox } from "./sandbox";
-import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
+import { levelHint, levelName, listOf, num, t, tn, type Key } from "../i18n";
 import { canUnlock, coins, ownsMode, unlockMode } from "../storage/wallet";
 import { fitHud, fitText, initFit } from "./fit";
 import { onFriends } from "../net/friends";
@@ -478,8 +479,9 @@ export function showPause(){
   const guest = isGuestInRoom();
   // today's Endless run can't be restarted: a hit or leaving ends it
   $("bRestart").hidden = guest || (!M.active && isEndless());
-  $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : !M.active && isEndless() ? "endless.menu" : "levels");
+  $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : !M.active && isEndless() ? "endless.menu" : !M.active && S.wing ? "wing.leave" : "levels");
   if (!M.active && isEndless()) $("pauseName").textContent = t("endless");
+  if (!M.active && S.wing) $("pauseName").textContent = `${wingName(S.wing.def)} · ${levelName(S.def!)}`;
   $("pauseTitle").textContent = t(M.active && M.net ? "pause.online" : "pause.title");
   show("sPause");
 }
@@ -542,6 +544,8 @@ export function toast(text: string){
 }
 
 function onWin(){
+  if (S.wing) { onWingCleared(); return; }
+  winLabels("presses", "time", "attempts");
   const r = S.run!, def = S.def!;
   $("winMode").textContent = MODES.find(m => m.id === def.mode)!.name;
   $("winName").textContent = levelName(def);
@@ -567,6 +571,7 @@ export function syncHud(){
     $("attempt").classList.remove("on");
     return;
   }
+  if (S.wing) { syncWingHud(r); return; }
   const [a, b] = progress(r);
   const v = r.lv.def.mode === "survival"
     ? t("secs", { n: Math.max(0, (b - a) * r.lv.beat * TICK_MS / 1000).toFixed(0) })
@@ -577,6 +582,78 @@ export function syncHud(){
   const at = $("attempt"), label = t("hud.attempt", { n: S.attempt });
   if (at.textContent !== label) at.textContent = label;
   at.classList.toggle("on", S.screen === "play" && r.tick < 12 && S.attempt > 1);
+}
+
+// ---- the Dungeon (game/wing.ts, docs/dungeon-design.md) ---------------------------------------
+// A wing of rooms joined by doors. For now it is opened from Settings → Developer: the prototype.
+export const wingName = (w: WingDef): string => levelName({ id: w.id, name: w.name } as LevelDef);
+
+/** play a wing: where it was left, or from its start (`fresh`, or once it's cleared) */
+export function playWing(w: WingDef, fresh = false){
+  startWing(w, fresh);
+  $("hTeam").classList.remove("on");
+  show(null);
+}
+
+/** the HUD in a dungeon room: the room, the wing, and what opens the doors */
+function syncWingHud(r: Run){
+  const w = S.wing!, def = r.lv.def;
+  const name = levelName(def), mode = `${wingName(w.def)}${w.st.keys.length || r.keys.length ? " · " + t("wing.hasKey") : ""}`;
+  if ($("hName").textContent !== name) { $("hName").textContent = name; fitHud(); }
+  if ($("hMode").textContent !== mode) $("hMode").textContent = mode;
+  // until the objective is met, the HUD counts it down; then the way is open
+  const open = objectiveMet(r);
+  const [a, b] = progress(r);
+  const label = open ? t("hud.goal.exit") : t(def.mode === "survival" ? "hud.goal.survive" : "hud.goal.lights");
+  const v = open ? t("wing.open")
+    : def.mode === "survival" ? t("secs", { n: Math.max(0, (b - a) * r.lv.beat * TICK_MS / 1000).toFixed(0) }) : `${a}/${b}`;
+  if ($("hGoalLabel").textContent !== label) $("hGoalLabel").textContent = label;
+  const el = $("hGoalVal");
+  if (el.textContent !== v) { el.textContent = v; fitHud(); }
+  el.classList.toggle("open", open);
+  const at = $("attempt"), hits = t("wing.hits", { n: w.hits });
+  if (at.textContent !== hits) at.textContent = hits;
+  at.classList.toggle("on", S.screen === "play" && r.tick < 12 && w.hits > 0 && r.status === "play");
+}
+
+/** a word on what just happened in a room */
+function wingNote(n: WingNote){
+  switch (n.kind) {
+    // each room wears its mode's colour, like a level of that mode
+    case "room": toast(""); setAccent(ACCENT[S.def!.mode]); break;
+    case "key": toast(t("wing.gotKey")); break;
+    case "gem": toast(t("wing.gotGem", { a: n.found, b: n.of })); break;
+    case "locked": toast(t("wing.locked")); break;
+    case "shut": toast(t("wing.shut")); break;
+  }
+}
+
+/** the end of a wing: the rooms you saw, the gems you found and how many hits it took */
+function onWingCleared(){
+  const w = S.wing!;
+  $("winMode").textContent = t("dungeon");
+  $("winName").textContent = wingName(w.def);
+  $("winPrize").innerHTML = "";
+  winLabels("wing.rooms", "wing.gems", "wing.hitsLabel");
+  $("winSwings").textContent = `${w.st.seen.length}/${w.def.rooms.length}`;
+  $("winTime").textContent = `${w.st.gems.length}/${gemsIn(w.def)}`;
+  $("winAttempts").textContent = String(w.hits);
+  $("bNext").style.display = "none";
+  $("bRetry").textContent = t("wing.again");
+  $("bWinLevels").textContent = t("back");
+  show("sWin");
+}
+/** the three numbers on the results screen: their labels */
+function winLabels(a: Key, b: Key, c: Key){
+  const spans = document.querySelectorAll<HTMLElement>("#sWin .stats span");
+  [a, b, c].forEach((k, i) => { if (spans[i]) spans[i].textContent = t(k); });
+  $("bWinLevels").textContent = t("levels");
+}
+/** Settings → Developer: the wing's line, where it was left */
+export function wingLine(w: WingDef): string {
+  const st = save.wings?.[w.id], done = save.wingsDone?.[w.id];
+  if (st) return t("set.wingAt", { room: levelName(roomOf(w, st.room)), n: st.seen.length, m: w.rooms.length });
+  return done ? t("set.wingDone", { a: done.gems.length, b: gemsIn(w) }) : t("set.wingNew", { m: w.rooms.length });
 }
 
 /** back from the game modes screen: to the lobby in co-op, the main menu solo */
@@ -657,10 +734,11 @@ export function initMenus(){
     if (M.active) { againRoom(); return; }
     S.attempt++; restart(); show(null);
   });
-  on("bPauseLevels", () => { if (M.active) roomLevels(); else if (isEndless()) goMenu(); else goLevels(S.def?.mode, false); });
+  on("bPauseLevels", () => { if (M.active) roomLevels(); else if (isEndless() || S.wing) goMenu(); else goLevels(S.def?.mode, false); });
   on("bEnAgain", () => playEndless(true));
   on("bEnMenu", () => goMenu());
   on("bNext", () => { const n = S.def && nextLevel(S.def); if (n) play(n); });
-  on("bRetry", () => { S.attempt++; play(S.def!); });
-  on("bWinLevels", () => goLevels(S.def?.mode, false));
+  on("bRetry", () => { if (S.wing) { playWing(S.wing.def, true); return; } S.attempt++; play(S.def!); });
+  on("bWinLevels", () => { if (S.wing) goMenu(); else goLevels(S.def?.mode, false); });
+  S.onWingNote = wingNote;
 }
