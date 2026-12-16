@@ -1,8 +1,10 @@
 import type { Boot, Level, Run, Vec } from "../core/types";
 import { COUNTDOWN_S, M, matchTickF, PLAYER_COLORS } from "../game/match";
 import { RESPAWN_TICKS } from "../game/room";
-import { doorOpen, nextTileOf } from "../game/rules";
-import { END, gemFound } from "../game/wing";
+import { doorOpen, nextTileOf, objectiveMet } from "../game/rules";
+import { END, gemFound, type WingState } from "../game/wing";
+import { plateDown, plateLeft, type DoorHolder } from "../game/doors";
+import { roomDoorOpen, roomMet, type Room } from "../game/room";
 import { safeAt, sentryAt, sweepAt } from "../game/hazards";
 import { itemLive } from "../game/rules";
 import { isEndless, RETRY_MS, S, tickF, type SwingAnim } from "../game/session";
@@ -123,7 +125,12 @@ function drawBoard(){
   drawSweeps(lv, beatF);
   drawItems(r, beat, accent);
   if (lv.goal) drawGoal(lv.goal, accent);
-  if (lv.doors.length) drawRoomThings(r as Run);
+  if (lv.doors.length) {
+    // a solo run or a team's room: both hold their doors the same way (doors.ts)
+    const team = "pairs" in r, h = r as unknown as DoorHolder;
+    const room = r as unknown as Room, run = r as unknown as Run;
+    drawRoomThings(h, i => team ? roomDoorOpen(room, i) : doorOpen(run, i), team ? roomMet(room) : objectiveMet(run), team && room.pairs.length > 1);
+  }
   drawSentries(lv, beat, frac);
 }
 
@@ -343,13 +350,31 @@ function drawWin(r: Run, accent: string){
   }
 }
 
-// ---- dungeon rooms: doors, keys and gems -------------------------------------------------
+// ---- dungeon rooms: doors, keys, gems and plates --------------------------------------------
 // A door is green when it's open (green = go), with an arrow pointing out of the room (two for
 // the way out of the wing); grey and barred while the room's objective isn't met; gold and
-// locked while its key is missing. Keys are gold; gems are white, the optional finds.
+// locked while its key is missing; a hollow ring while its plate is up. Keys are gold; gems
+// are white, the optional finds. A plate is a round pad: green while it holds its door, with a
+// ring running down when you hold it alone.
 const GEM = "#ffffff";
-function drawRoomThings(r: Run){
+/** the wing being played, solo or with the team, for what was found on earlier visits */
+const wingNow = (): WingState | null => (M.active ? M.wing?.st : S.wing?.st) ?? null;
+function drawRoomThings(r: DoorHolder, isOpen: (i: number) => boolean, met: boolean, team: boolean){
   const lv = r.lv, s = L.s, t = F.now;
+  lv.plates.forEach((pl, i) => {
+    const x = cx(pl.x), y = cy(pl.y), down = plateDown(r, i, team), stood = r.plateOn[i];
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, s * 0.3, 0, Math.PI * 2);
+    if (down) { ctx.shadowColor = C.safe; ctx.shadowBlur = s * 0.4; ctx.fillStyle = rgba(C.safe, stood ? 0.5 : 0.25); ctx.fill(); ctx.shadowBlur = 0; }
+    ctx.lineWidth = 2; ctx.strokeStyle = down ? C.safe : rgba("#ffffff", 0.55); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, s * 0.14, 0, Math.PI * 2); ctx.fillStyle = down ? C.safe : rgba("#ffffff", 0.35); ctx.fill();
+    // alone, stepped off: the hold running down
+    if (down && !stood && !team) {
+      ctx.beginPath(); ctx.arc(x, y, s * 0.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * plateLeft(r, i));
+      ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.strokeStyle = C.safe; ctx.stroke();
+    }
+    ctx.restore();
+  });
   const pulse = 0.5 + 0.5 * Math.sin(t * 4);
   lv.doors.forEach((d, i) => {
     const x = cx(d.x), y = cy(d.y);
@@ -357,7 +382,8 @@ function drawRoomThings(r: Run){
     const ox = d.x === 0 ? -1 : d.x === lv.w - 1 ? 1 : 0, oy = d.y === 0 ? -1 : d.y === lv.h - 1 ? 1 : 0;
     const ang = Math.atan2(oy, ox);
     const locked = !!d.lock && !r.keys.includes(d.lock);
-    if (doorOpen(r, i)) {
+    const plateUp = !!d.plate && !plateDown(r, lv.plates.findIndex(p => p.id === d.plate), team);
+    if (isOpen(i)) {
       panel(d.x, d.y, rgba(C.safe, 0.22 + 0.14 * pulse), s * 0.45, 0.08);
       outline(d.x, d.y, rgba(C.safe, 0.95), 2, 0.05);
       const end = d.to === END;
@@ -366,6 +392,10 @@ function drawRoomThings(r: Run){
       panel(d.x, d.y, rgba(GOLD, 0.08), 0, 0.1);
       outline(d.x, d.y, rgba(GOLD, 0.75), 2, 0.05, [s * 0.1, s * 0.07]);
       lockGlyph(x, y, s * 0.3, GOLD);
+    } else if (plateUp && met) {
+      // waiting on its plate: the plate's ring, hollow
+      outline(d.x, d.y, rgba("#ffffff", 0.5), 2, 0.05, [s * 0.1, s * 0.07]);
+      ctx.beginPath(); ctx.arc(x, y, s * 0.18, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = rgba("#ffffff", 0.6); ctx.stroke();
     } else {
       // shut until the room is cleared: a barred grey door
       outline(d.x, d.y, rgba(C.dim, 0.9), 2, 0.05);
@@ -384,7 +414,7 @@ function drawRoomThings(r: Run){
   }
   lv.gems.forEach((g, i) => {
     if (r.gems[i]) return;
-    const before = !!S.wing && gemFound(S.wing.st, lv.def.id, i);
+    const w = wingNow(), before = !!w && gemFound(w, lv.def.id, i);
     const x = cx(g.x), y = cy(g.y), z = s * (0.2 + 0.02 * Math.sin(t * 5));
     ctx.save();
     ctx.globalAlpha *= before ? 0.3 : 1;            // found on an earlier visit: a faint outline
@@ -447,6 +477,12 @@ function drawRoom(){
   const youOut = M.you >= 0 ? M.now - M.diedAt[M.you] : 9;
   ctx.save();
   if (youOut < 0.16) { const a = (0.16 - youOut) * 25; ctx.translate(Math.sin(M.now * 90) * a, Math.cos(M.now * 70) * a); }
+  // the Dungeon: a new room slides in from the side its door was on
+  const sl = M.wing?.slide;
+  if (sl) {
+    const k = (M.now - sl.t0) / 0.3;
+    if (k < 1) { const e = 1 - ease(k); ctx.translate(sl.dx * view.w * 0.3 * e, sl.dy * view.h * 0.3 * e); ctx.globalAlpha = 1 - 0.85 * e; }
+  }
   drawBoard();
   const order = r.pairs.map((_, i) => i).filter(i => i !== M.you);
   if (M.you >= 0) order.push(M.you);

@@ -1,20 +1,21 @@
 import type { WingDef } from "../../game/wing";
 
 // ---------------------------------------------------------------------------
-// WING 1 — the first prototype wing of the Dungeon (docs/dungeon-design.md, build step 1).
-// Eight rooms, from today's events. The shape:
+// WING 1 — the first prototype wing of the Dungeon (docs/dungeon-design.md, build steps 1 and 3).
+// Nine rooms, from today's events. The shape:
 //
-//                     [vault]  key, gem
-//                        |
-//                     [lights]  trial: collect
-//                        |
+//                     [lights] — [switch] =plate= [vault]  key, gem
+//                        |        puzzle
+//                        |  trial: collect
 //   [entry] — [hall] — [fork] ==gold== [ante] — [boss] — end
 //     path     trial     hub    locked    rest    boss
 //                        |
 //                     [secret]  optional, gem
 //
 // The fork is the hub: the way on (east) is locked until the key from the vault, up past the
-// lights. The secret room below it is optional. A room whose objective you've met stays solved
+// lights and through the switch room, whose door to the vault is held by a plate: alone, step on
+// it and run for the door before it shuts; in a team, one holds while another goes through. The
+// secret room below the fork is optional. A room whose objective you've met stays solved
 // if you come back through it. Every door is a checkpoint.
 //
 // Doors sit on the board's edge; `start` is where your boots stand arriving through that door,
@@ -91,7 +92,25 @@ export const WING1: WingDef = {
       sentries: [{ path: "0,0 8,0", pingpong: true }, { path: "8,2 0,2", pingpong: true, phase: 3 }],
       doors: [
         { at: "4,4", to: "dg1-fork", start: "4,3 5,3" },
-        { at: "8,1", to: "dg1-vault", start: "7,2 7,1" },
+        { at: "8,1", to: "dg1-switch", start: "7,2 7,1" },
+      ],
+    },
+    {
+      // a puzzle: the way on is held by a plate. Alone, the door stays open 6 beats after you
+      // step off it; with a team, only while someone stands on it
+      id: "dg1-switch", name: "Switch Room", mode: "destination", kind: "puzzle", beat: 5, hold: 6,
+      map: [
+        ".........",
+        ".........",
+        ".........",
+        ".........",
+        ".........",
+      ],
+      sentries: [{ path: "5,0 5,4", pingpong: true }],
+      plates: ["3,4 p"],
+      doors: [
+        { at: "0,2", to: "dg1-lights", start: "1,2 1,3" },
+        { at: "8,2", to: "dg1-vault", start: "7,3 7,2", plate: "p" },
       ],
     },
     {
@@ -107,7 +126,7 @@ export const WING1: WingDef = {
       sentries: [{ path: "2,1 4,1 4,3 2,3", len: 3 }],
       keys: ["5,4 gold"],
       gems: ["6,0"],
-      doors: [{ at: "0,1", to: "dg1-lights", start: "1,1 1,2" }],
+      doors: [{ at: "0,1", to: "dg1-switch", start: "1,1 1,2" }],
     },
     {
       // optional: a little rain over a gem, for whoever looks
@@ -138,7 +157,7 @@ export const WING1: WingDef = {
       ],
     },
     {
-      // the boss: three phases over 40 beats (waves with gaps, rings with safe pads, then both),
+      // the boss: two phases over 40 beats (waves with gaps, then rings around a safe island),
       // with a sentry walking the edge the whole time. Live through it, then the way out opens
       id: "dg1-boss", name: "The Warden", mode: "survival", kind: "boss", beat: 4, survive: 40,
       map: [
@@ -152,10 +171,12 @@ export const WING1: WingDef = {
       ],
       sentries: [{ path: "0,0 10,0 10,6 0,6" }],
       sweeps: [
-        { dir: "down", start: 4, every: 8, count: 2, warn: 3, gaps: [[3, 4], [6, 7]] },
+        { dir: "down", start: 4, every: 8, count: 2, warn: 3, gaps: [[3, 4], [5, 6]] },
         { dir: "ringOut", start: 22, every: 8, count: 3, warn: 3 },
       ],
-      safes: [{ shape: "pad", start: 20, every: 8, count: 3, x: 2, y: 3, w: 2, h: 1, move: 3, last: 6, warn: 3 }],
+      // the island: a 3 x 2 pad right where the rings start, big enough for a whole team. The
+      // waves' gaps lead toward it; stand on it while each ring goes out
+      safes: [{ shape: "pad", start: 20, every: 8, count: 3, x: 4, y: 2, w: 3, h: 2, last: 6, warn: 3 }],
       doors: [
         { at: "0,3", to: "dg1-ante", start: "1,3 1,4" },
         { at: "10,3", to: "end" },

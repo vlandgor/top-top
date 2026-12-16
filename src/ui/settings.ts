@@ -8,6 +8,7 @@ import { resetSave, writeSave } from "../storage/save";
 import { canUnlock, setUnlockAll, unlockAll } from "../storage/wallet";
 import { $, playWing, wingLine, wingName } from "./menus";
 import { WINGS } from "../levels/wings";
+import { startWingTeam, teamSize } from "./room";
 import { save } from "../storage/save";
 import { openHowTo } from "./howto";
 import { openSandbox } from "./sandbox";
@@ -95,6 +96,7 @@ const SECTIONS: Section[] = [
     // dev builds only: tools for making the game
     id: "dev", name: () => t("set.dev"), peek: () => unlockAll() ? t("set.on") : "", when: canUnlock,
     body: () => row(t("set.wing", { name: wingName(WINGS[0]) }), wingLine(WINGS[0]), `<span class="send">${CHEVRON}</span>`, "link", "setWing")
+      + (teamSize() >= 2 ? row(t("set.wingTeam"), t("set.wingTeamSub", { n: teamSize() }), `<span class="send">${CHEVRON}</span>`, "link", "setWingTeam") : "")
       + (save.wings?.[WINGS[0].id] ? row(t("set.wingRestart"), t("set.wingRestartSub"), `<span class="send">${CHEVRON}</span>`, "link", "setWingNew") : "")
       + row(t("set.sandbox"), t("set.sandboxSub"), `<span class="send">${CHEVRON}</span>`, "link", "setSandbox")
       + row(t("set.unlockAll"), t("set.unlockAllSub"), sw("optAll", unlockAll())),
@@ -146,6 +148,8 @@ function wire(){
   if (musicSw) musicSw.onclick = () => { setMusic(!musicOn()); writeSave(); sfx("click"); render(); };
   const wing = document.getElementById("setWing");
   if (wing) wing.onclick = () => { sfx("click"); playWing(WINGS[0]); };
+  const wingTeam = document.getElementById("setWingTeam");
+  if (wingTeam) wingTeam.onclick = () => { sfx("click"); startWingTeam(WINGS[0]); };
   const wingNew = document.getElementById("setWingNew");
   if (wingNew) wingNew.onclick = () => { sfx("click"); playWing(WINGS[0], true); };
   const sbx = document.getElementById("setSandbox");

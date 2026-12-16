@@ -75,14 +75,15 @@ describe("wing dg1: a whole run, room to room", () => {
   }
   const door = (to: string) => (r: Run) => r.exit >= 0 && r.lv.doors[r.exit].to === to;
 
-  it("goes entry → hall → fork → lights → vault (key) → lights → fork → ante → boss → end", () => {
+  it("goes entry → hall → fork → lights → switch → vault (key) → switch → lights → fork → ante → boss → end", () => {
     let st = newWing(w);
-    for (const to of ["dg1-hall", "dg1-fork", "dg1-lights", "dg1-vault"]) st = leaveRoom(st, through(st, door(to)).r);
+    for (const to of ["dg1-hall", "dg1-fork", "dg1-lights", "dg1-switch", "dg1-vault"]) st = leaveRoom(st, through(st, door(to)).r);
     expect(st.room).toBe("dg1-vault");
     // the key, then back out the way you came
     const k = through(st, r => r.keys.includes("gold"));
     st = keepFinds(st, k.r);
     expect(st.keys).toContain("gold");
+    st = leaveRoom(st, through(st, door("dg1-switch")).r);
     st = leaveRoom(st, through(st, door("dg1-lights")).r);
     // the lights room was solved on the way in: its doors are open at once
     expect(st.solved).toContain("dg1-lights");
@@ -90,7 +91,7 @@ describe("wing dg1: a whole run, room to room", () => {
     expect(back.status).toBe("play");
     for (const to of ["dg1-fork", "dg1-ante", "dg1-boss", END]) st = leaveRoom(st, through(st, door(to)).r);
     expect(st.cleared).toBe(true);
-    expect(st.seen.length).toBe(7);                // all but the optional secret room
+    expect(st.seen.length).toBe(8);                // all but the optional secret room
   }, 120000);
 
   it("arrives at the door it came through", () => {
@@ -150,11 +151,12 @@ describe("the session plays a wing", () => {
     resetSave();
     startWing(w, true);
     expect(S.wing!.st.room).toBe("dg1-entry");
-    for (const to of ["dg1-hall", "dg1-fork", "dg1-lights", "dg1-vault"]) { playTo(door(to)); next(); expect(S.wing!.st.room).toBe(to); }
+    for (const to of ["dg1-hall", "dg1-fork", "dg1-lights", "dg1-switch", "dg1-vault"]) { playTo(door(to)); next(); expect(S.wing!.st.room).toBe(to); }
     expect(save.wings?.dg1.room).toBe("dg1-vault");
     // the key, then back out the way you came, in one go
-    playTo(r => door("dg1-lights")(r) && r.keys.includes("gold")); next();
+    playTo(r => door("dg1-switch")(r) && r.keys.includes("gold")); next();
     expect(S.wing!.st.keys).toContain("gold");
+    playTo(door("dg1-lights")); next();
     for (const to of ["dg1-fork", "dg1-ante", "dg1-boss"]) { playTo(door(to)); next(); }
     S.onWin = () => {};                              // the menus show the results; here, only that they would
     playTo(door(END)); update(1);
@@ -187,4 +189,61 @@ describe("the session plays a wing", () => {
     expect(S.wing!.st.room).toBe("dg1-hall");
     expect(S.wing!.st.from).toBe("dg1-entry");
   }, 60000);
+});
+
+// ---- a team: plates, and the whole wing played by bots through the live match -------------
+import { newRoom, pressPair, advanceRoom, roomDoorOpen } from "../src/game/room";
+import { M, startWingMatch, updateMatch } from "../src/game/match";
+
+describe("a team in a dungeon room", () => {
+  const plateRoom = () => parseLevel({
+    id: "t", name: "t", mode: "destination", map: ["......", "AB....", "......", "......"],
+    plates: ["1,0 p"], hold: 4, doors: [{ at: "5,1", to: "x", plate: "p" }],
+  });
+  it("a plate holds its door only while someone stands on it", () => {
+    const lv = plateRoom();
+    const room = newRoom(lv, 2, { starts: [[{ x: 0, y: 1 }, { x: 1, y: 1 }], [{ x: 3, y: 2 }, { x: 4, y: 2 }]] });
+    expect(roomDoorOpen(room, 0)).toBe(false);
+    // pair 0's right boot swings up onto the plate
+    pressPair(room, 0, 1);
+    expect(room.pairs[0].boots[1]).toEqual({ x: 1, y: 0 });
+    expect(roomDoorOpen(room, 0)).toBe(true);
+    advanceRoom(room);
+    expect(roomDoorOpen(room, 0)).toBe(true);      // still standing there
+    pressPair(room, 0, 1);                          // and off again
+    expect(roomDoorOpen(room, 0)).toBe(false);      // no hold for a team
+  });
+  it("alone, a plate keeps its door open for the room's hold", () => {
+    const lv = plateRoom(), r = newRun(lv, { start: [{ x: 0, y: 1 }, { x: 1, y: 1 }] });
+    press(r, 1); expect(r.plateOn[0]).toBe(true);
+    advance(r); advance(r); press(r, 1);            // stepped off at tick 2: last stood on at tick 2
+    expect(r.plateOn[0]).toBe(false);
+    while (r.tick < 2 + 16) advance(r);
+    expect(doorOpenNow(r)).toBe(true);              // 4 beats of 4 ticks: still open at tick 18
+    advance(r);
+    expect(doorOpenNow(r)).toBe(false);             // and shut at 19
+  });
+});
+import { doorOpen } from "../src/game/rules";
+const doorOpenNow = (r: Run) => doorOpen(r, 0);
+
+describe("bots play the whole wing as a team", () => {
+  const w = WINGS[0];
+  // where the leading bot (standing in for the person) goes in each room, in order
+  const ROUTE = ["dg1-hall", "dg1-fork", "dg1-lights", "dg1-switch", "dg1-vault", "dg1-switch", "dg1-lights", "dg1-fork", "dg1-ante", "dg1-boss", END];
+
+  for (const n of [2, 4]) {
+    it(`with ${n} pairs: the plate held, the key fetched, every door gone through, the wing cleared`, () => {
+      resetSave();
+      const route = ROUTE.slice();
+      let rooms = 0;
+      M.onWingNote = note => { if (note.kind === "room") { rooms++; M.bots[0]!.dest = route.shift() ?? null; } };
+      M.onOver = null;
+      startWingMatch(w, Array.from({ length: n }, () => ({ kind: "bot" as const, skill: "hard" as const })), true);
+      for (let i = 0; i < 60000 && !M.wing!.st.cleared; i++) updateMatch(TICK_MS / 1000);
+      expect(M.wing!.st.cleared, `stuck in ${M.wing!.st.room} with ${M.wing!.hits} wipes`).toBe(true);
+      expect(rooms).toBe(ROUTE.length);
+      expect(M.wing!.st.keys).toContain("gold");
+    }, 120000);
+  }
 });

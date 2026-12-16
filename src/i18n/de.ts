@@ -367,6 +367,8 @@ const de: Pack = {
     "set.wingAt": "Weiter ab {room} · {n} von {m} Räumen gesehen",
     "set.wingDone": "Geschafft · {a} von {b} Edelsteinen",
     "set.wingNew": "Ein Probeflügel: {m} Räume, ein Schlüssel und ein Boss",
+    "set.wingTeam": "Verlies im Team",
+    "set.wingTeamSub": "{n} Spieler: du und die Bots der Lobby, ab dort, wo der Flügel verlassen wurde",
     "set.wingRestart": "Flügel neu beginnen",
     "set.wingRestartSub": "Ab dem ersten Raum, ohne Schlüssel und geschaffte Räume",
     "set.unlockAll": "Alles freischalten",
@@ -427,7 +429,7 @@ const de: Pack = {
     "how.danger.task": "komm am Wächter vorbei ins Ziel",
   },
   names: {
-    "dg1": "Die Schwelle", "dg1-entry": "Eingang", "dg1-hall": "Die Lange Halle", "dg1-fork": "Kreuzweg", "dg1-lights": "Lampensaal", "dg1-vault": "Tresor", "dg1-secret": "Verborgener Keller", "dg1-ante": "Vorraum", "dg1-boss": "Der Wächter",
+    "dg1": "Die Schwelle", "dg1-entry": "Eingang", "dg1-hall": "Die Lange Halle", "dg1-fork": "Kreuzweg", "dg1-lights": "Lampensaal", "dg1-switch": "Schalterraum", "dg1-vault": "Tresor", "dg1-secret": "Verborgener Keller", "dg1-ante": "Vorraum", "dg1-boss": "Der Wächter",
     d1: "Erste Schritte", d2: "Seitenschritt", d3: "In die Ecke", d4: "Patrouille", d5: "Zebrastreifen", d6: "Nachtschicht",
     d7: "Two-Step", d8: "Doppelwache", d9: "Hin und her", d10: "Kontrollpunkt", d11: "Box-Step", d12: "Ringstraße",
     d13: "Stillstand", d14: "Wasserfall", d15: "Unterströmung", d16: "Wolkenbruch", d17: "Flutlicht", d18: "Letzter Tanz",

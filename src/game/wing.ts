@@ -1,4 +1,4 @@
-import type { LevelDef, Run, Vec } from "../core/types";
+import type { Level, LevelDef, Vec } from "../core/types";
 import { parseLevel } from "../levels/parse";
 
 // ---------------------------------------------------------------------------
@@ -57,8 +57,32 @@ export function arrival(w: WingDef, st: WingState): readonly [Vec, Vec] {
   return back ? back.start! : lv.start;
 }
 
+/**
+ * Where each pair of a team stands on entering the room: the first at the door's start, the
+ * others beside it along the same edge, two tiles apart (pairs may overlap, but side by side
+ * reads better), wherever that stays on the board and off the doors.
+ */
+export function arrivals(w: WingDef, st: WingState, n: number): [Vec, Vec][] {
+  const lv = parseLevel(roomOf(w, st.room)), base = arrival(w, st);
+  const door = st.from ? lv.doors.find(d => d.to === st.from && d.start) : null;
+  const alongX = !!door && (door.y === 0 || door.y === lv.h - 1);
+  const onDoor = (p: Vec) => lv.doors.some(d => d.x === p.x && d.y === p.y);
+  const ok = (p: Vec) => p.x >= 0 && p.y >= 0 && p.x < lv.w && p.y < lv.h && !onDoor(p);
+  const out: [Vec, Vec][] = [];
+  for (const k of [0, 2, -2, 4, -4, 1, -1, 3, -3]) {
+    if (out.length === n) break;
+    const pair = base.map(b => alongX ? { x: b.x + k, y: b.y } : { x: b.x, y: b.y + k }) as [Vec, Vec];
+    if (pair.every(ok)) out.push(pair);
+  }
+  while (out.length < n) out.push([{ ...base[0] }, { ...base[1] }]);
+  return out;
+}
+
+/** a room just left: a solo Run or a team's Room, by the door it was left through */
+export interface LeftRoom { lv: Level; exit: number; keys: string[]; gems: boolean[] }
+
 /** a room you have just left by a door: what it gave you, and the next room (or the end) */
-export function leaveRoom(st: WingState, r: Run): WingState {
+export function leaveRoom(st: WingState, r: LeftRoom): WingState {
   if (r.exit < 0) return st;
   const door = r.lv.doors[r.exit];
   const gems = st.gems.slice();
@@ -70,7 +94,7 @@ export function leaveRoom(st: WingState, r: Run): WingState {
 }
 
 /** a hit: keys and gems picked up in the room before it are kept (you found them) */
-export function keepFinds(st: WingState, r: Run): WingState {
+export function keepFinds(st: WingState, r: LeftRoom): WingState {
   const gems = st.gems.slice();
   r.gems.forEach((got, i) => { const k = `${st.room}/${i}`; if (got && !gems.includes(k)) gems.push(k); });
   return { ...st, keys: [...new Set([...st.keys, ...r.keys])], gems };

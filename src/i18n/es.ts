@@ -367,6 +367,8 @@ const es: Pack = {
     "set.wingAt": "Seguir desde {room} · {n} de {m} salas vistas",
     "set.wingDone": "Superada · {a} de {b} gemas",
     "set.wingNew": "Un ala de prueba: {m} salas, una llave y un jefe",
+    "set.wingTeam": "Mazmorra en equipo",
+    "set.wingTeamSub": "{n} jugadores: tú y los bots de la sala, desde donde se dejó el ala",
     "set.wingRestart": "Empezar el ala de nuevo",
     "set.wingRestartSub": "Desde la primera sala, sin llaves ni salas superadas",
     "set.unlockAll": "Desbloquear todo",
@@ -427,7 +429,7 @@ const es: Pack = {
     "how.danger.task": "pasa al centinela y llega a la meta",
   },
   names: {
-    "dg1": "El Umbral", "dg1-entry": "Entrada", "dg1-hall": "La Sala Larga", "dg1-fork": "Encrucijada", "dg1-lights": "Sala de lámparas", "dg1-vault": "Cámara", "dg1-secret": "Sótano oculto", "dg1-ante": "Antesala", "dg1-boss": "El Guardián",
+    "dg1": "El Umbral", "dg1-entry": "Entrada", "dg1-hall": "La Sala Larga", "dg1-fork": "Encrucijada", "dg1-lights": "Sala de lámparas", "dg1-switch": "Sala del interruptor", "dg1-vault": "Cámara", "dg1-secret": "Sótano oculto", "dg1-ante": "Antesala", "dg1-boss": "El Guardián",
     d1: "Primeros pasos", d2: "Paso al lado", d3: "A la esquina", d4: "Patrulla", d5: "Paso de cebra", d6: "Turno de noche",
     d7: "Dos pasos", d8: "Doble guardia", d9: "Ida y vuelta", d10: "Control", d11: "Paso cuadrado", d12: "Circunvalación",
     d13: "Atasco", d14: "Cascada", d15: "Corriente de fondo", d16: "Aguacero", d17: "Foco", d18: "Último baile",

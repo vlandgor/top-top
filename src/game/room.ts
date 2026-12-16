@@ -1,6 +1,7 @@
 import type { Boot, Level, Vec } from "../core/types";
 import { beatOf, lethalAt } from "./hazards";
 import { itemLive, nextTileOf } from "./rules";
+import { doorIsOpen, doorUnder, newPlates, stepOnFinds } from "./doors";
 
 // ---------------------------------------------------------------------------
 // ROOM — the co-op rules, as pure functions next to rules.ts. Like a Grid room at Activate:
@@ -13,6 +14,11 @@ import { itemLive, nextTileOf } from "./rules";
 //     dies loses one, waits RESPAWN_TICKS and comes back at its start, once nothing will hit
 //     the start for SPAWN_SAFE ticks. When the pool is empty, the run is lost
 //   - an optional time limit (lv.limit, in beats): the clock running out loses too
+//
+// A dungeon room (doors.ts) works the same for a team: the objective opens the doors, and the
+// first pair through an open door takes the whole team with it (the match moves everyone on).
+// Plates hold a door only while someone stands on them. When the lives run out the room is
+// lost, and the match starts it over from its door.
 //
 // Every player gets at most one press per tick, like solo. Who presses doesn't matter to these
 // rules: the match (match.ts) feeds presses from the local player and from bots, and later
@@ -56,11 +62,23 @@ export interface Room {
   status: RoomStatus;
   /** why it was lost */
   why: "" | "lives" | "time";
+  /** a dungeon room: keys held, gems found here, plates, a solved room, and the door gone through */
+  keys: string[];
+  gems: boolean[];
+  plateOn: boolean[];
+  plateAt: number[];
+  solved: boolean;
+  exit: number;
 }
 
-export function newRoom(lv: Level, players: number): Room {
-  if (players < 1 || players > lv.starts.length) throw new Error(`${lv.def.id}: room has ${lv.starts.length} starts, not ${players}`);
-  const pairs: Pair[] = lv.starts.slice(0, players).map(s => ({
+/**
+ * A fresh room for a team. A dungeon room gives the starts (one per pair, at the door the team
+ * came in by), the keys the wing has found, and whether the room was solved on an earlier visit.
+ */
+export function newRoom(lv: Level, players: number, opts: { starts?: [Vec, Vec][]; keys?: readonly string[]; solved?: boolean } = {}): Room {
+  const starts = opts.starts || lv.starts;
+  if (players < 1 || players > starts.length) throw new Error(`${lv.def.id}: room has ${starts.length} starts, not ${players}`);
+  const pairs: Pair[] = starts.slice(0, players).map(s => ({
     boots: [{ ...s[0] }, { ...s[1] }], start: s,
     lastMoveTick: -1, moves: 0, last: null,
     alive: true, backAt: 0, diedAt: null, cause: "", deaths: 0, got: 0,
@@ -68,6 +86,7 @@ export function newRoom(lv: Level, players: number): Room {
   const room: Room = {
     lv, tick: 0, pairs, taken: lv.items.map(() => false), got: 0, nextOrder: 1,
     lives: teamLives(lv, players), status: "play", why: "",
+    keys: [...(opts.keys || [])], gems: lv.gems.map(() => false), ...newPlates(lv), solved: !!opts.solved, exit: -1,
   };
   resolveRoom(room);
   return room;
@@ -138,9 +157,31 @@ export function resolveRoom(room: Room): void {
       }
     }
   }
+  if (lv.doors.length) {
+    // a dungeon room: finds under every pair, and the first pair on an open door takes the team out
+    const boots = room.pairs.filter(p => p.alive).flatMap(p => p.boots);
+    stepOnFinds(room, boots);
+    const i = doorUnder(room, boots, roomMet(room), room.pairs.length > 1);
+    if (i >= 0) { room.exit = i; room.status = "won"; }
+    return;
+  }
   if (won(room)) { room.status = "won"; return; }
   if (lv.limit && b >= lv.limit) { room.status = "lost"; room.why = "time"; }
 }
+
+/** a dungeon room's objective for the team: met at any time; a room with nothing to do is met at once */
+export function roomMet(room: Room): boolean {
+  const lv = room.lv;
+  if (room.solved) return true;
+  switch (lv.def.mode) {
+    case "destination": return !lv.goal;
+    case "collect": case "sequence": return room.got === lv.items.length;
+    case "survival": return beatOf(lv, room.tick) >= lv.survive;
+    case "waves": return room.got >= lv.need;
+  }
+}
+/** door `i` of a dungeon room is open for this team now */
+export function roomDoorOpen(room: Room, i: number): boolean { return doorIsOpen(room, i, roomMet(room), room.pairs.length > 1); }
 
 function won(room: Room): boolean {
   const lv = room.lv;

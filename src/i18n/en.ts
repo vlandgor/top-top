@@ -382,6 +382,8 @@ const ui = {
   "set.wingAt": "Go on from {room} · {n} of {m} rooms seen",
   "set.wingDone": "Cleared · {a} of {b} gems found",
   "set.wingNew": "A prototype wing: {m} rooms, a key and a boss",
+  "set.wingTeam": "Dungeon with your team",
+  "set.wingTeamSub": "{n} players: you and the lobby's bots, from where the wing was left",
   "set.wingRestart": "Start the wing over",
   "set.wingRestartSub": "From its first room, keys and rooms forgotten",
   "set.unlockAll": "Unlock everything",

@@ -148,21 +148,23 @@ export function parseLevel(def: LevelDef): Level {
       p.forEach(q => onBoard(q, `door ${i} start`));
       start = [p[0], p[1]];
     }
-    return { x: at.x, y: at.y, to: d.to, lock: d.lock || "", start };
+    return { x: at.x, y: at.y, to: d.to, lock: d.lock || "", plate: d.plate || "", start };
   });
-  const keys = (def.keys || []).map((k, i) => {
+  const named = (list: string[] | undefined, what: string) => (list || []).map((k, i) => {
     const [pt, id] = k.trim().split(/\s+/);
-    if (!id) throw new Error(`${where} key ${i}: needs "x,y id"`);
-    const at = point(pt, `${where} key ${i}`); onBoard(at, `key ${i}`);
+    if (!id) throw new Error(`${where} ${what} ${i}: needs "x,y id"`);
+    const at = point(pt, `${where} ${what} ${i}`); onBoard(at, `${what} ${i}`);
     return { x: at.x, y: at.y, id };
   });
+  const keys = named(def.keys, "key"), plates = named(def.plates, "plate");
+  for (const d of doors) if (d.plate && !plates.some(p => p.id === d.plate)) throw new Error(`${where}: door to ${d.to} needs plate "${d.plate}", which isn't in the room`);
   const gems = (def.gems || []).map((g, i) => { const at = point(g, `${where} gem ${i}`); onBoard(at, `gem ${i}`); return at; });
 
   const itemsAt = new Map<number, number[]>();
   items.forEach((it, i) => { const k = it.y * w + it.x; itemsAt.set(k, (itemsAt.get(k) || []).concat(i)); });
 
   return {
-    def, w, h, itemsAt, start: starts[0], starts, goal, items, sentries, sweeps, safes, doors, keys, gems,
+    def, w, h, itemsAt, start: starts[0], starts, goal, items, sentries, sweeps, safes, doors, keys, gems, plates,
     beat: def.beat || 4,
     survive: def.survive || 0,
     need: def.need || 0,

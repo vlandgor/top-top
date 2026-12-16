@@ -367,6 +367,8 @@ const fr: Pack = {
     "set.wingAt": "Reprendre à {room} · {n} salles vues sur {m}",
     "set.wingDone": "Terminée · {a} gemmes sur {b}",
     "set.wingNew": "Une aile d’essai : {m} salles, une clé et un boss",
+    "set.wingTeam": "Donjon en équipe",
+    "set.wingTeamSub": "{n} joueurs : vous et les bots du salon, là où l’aile a été laissée",
     "set.wingRestart": "Recommencer l’aile",
     "set.wingRestartSub": "Depuis la première salle, clés et salles oubliées",
     "set.unlockAll": "Tout débloquer",
@@ -427,7 +429,7 @@ const fr: Pack = {
     "how.danger.task": "passez la sentinelle jusqu'au but",
   },
   names: {
-    "dg1": "Le Seuil", "dg1-entry": "Entrée", "dg1-hall": "La Longue Salle", "dg1-fork": "Carrefour", "dg1-lights": "Salle des lampes", "dg1-vault": "Chambre forte", "dg1-secret": "Cave cachée", "dg1-ante": "Antichambre", "dg1-boss": "Le Gardien",
+    "dg1": "Le Seuil", "dg1-entry": "Entrée", "dg1-hall": "La Longue Salle", "dg1-fork": "Carrefour", "dg1-lights": "Salle des lampes", "dg1-switch": "Salle du levier", "dg1-vault": "Chambre forte", "dg1-secret": "Cave cachée", "dg1-ante": "Antichambre", "dg1-boss": "Le Gardien",
     d1: "Premiers pas", d2: "Pas de côté", d3: "Dans le coin", d4: "Patrouille", d5: "Passage piéton", d6: "Équipe de nuit",
     d7: "Two-step", d8: "Double garde", d9: "Aller-retour", d10: "Point de contrôle", d11: "Pas carré", d12: "Périphérique",
     d13: "Embouteillage", d14: "Cascade", d15: "Contre-courant", d16: "Averse", d17: "Projecteur", d18: "Dernière danse",

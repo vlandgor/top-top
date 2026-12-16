@@ -4,7 +4,7 @@ import { MODES, levelById, levelsOf } from "../levels/levels";
 import { parseLevel } from "../levels/parse";
 import { roomsOf } from "../levels/rooms";
 import { endlessOpen, endlessToday, enterLevel, isDone, isEndless, isOpen, leaveLevel, nextLevel, pause, restart, resume, rewardNow, S, startEndlessRun, startWing, TICK_MS, type WingNote } from "../game/session";
-import { gemsIn, roomOf, type WingDef } from "../game/wing";
+import { gemsIn, roomOf, type WingDef, type WingState } from "../game/wing";
 import { E, msToTomorrow } from "../game/endless";
 import { newRun, objectiveMet, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
@@ -32,7 +32,7 @@ function untilTomorrow(): string {
   const mins = Math.max(1, Math.ceil(msToTomorrow() / 60000)), h = Math.floor(mins / 60), m = mins % 60;
   return h ? t("dur.hm", { h, m }) : t("dur.m", { m });
 }
-import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, menuSeats, startRoom, syncRoomHud, teamChip, teamShort, teamSize, withPeople } from "./room";
+import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, menuSeats, startRoom, startWingTeam, syncRoomHud, teamChip, teamShort, teamSize, withPeople } from "./room";
 
 // ---------------------------------------------------------------------------
 // MENUS — one overlay, one screen at a time, plus the in-game HUD.
@@ -482,6 +482,7 @@ export function showPause(){
   $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : !M.active && isEndless() ? "endless.menu" : !M.active && S.wing ? "wing.leave" : "levels");
   if (!M.active && isEndless()) $("pauseName").textContent = t("endless");
   if (!M.active && S.wing) $("pauseName").textContent = `${wingName(S.wing.def)} · ${levelName(S.def!)}`;
+  if (M.active && M.wing) { $("pauseName").textContent = `${wingName(M.wing.def)} · ${levelName(M.def!)}`; $("bPauseLevels").textContent = t("wing.leave"); }
   $("pauseTitle").textContent = t(M.active && M.net ? "pause.online" : "pause.title");
   show("sPause");
 }
@@ -617,7 +618,7 @@ function syncWingHud(r: Run){
 }
 
 /** a word on what just happened in a room */
-function wingNote(n: WingNote){
+export function wingNote(n: WingNote){
   switch (n.kind) {
     // each room wears its mode's colour, like a level of that mode
     case "room": toast(""); setAccent(ACCENT[S.def!.mode]); break;
@@ -628,16 +629,18 @@ function wingNote(n: WingNote){
   }
 }
 
-/** the end of a wing: the rooms you saw, the gems you found and how many hits it took */
-function onWingCleared(){
-  const w = S.wing!;
+/** the end of a wing, solo */
+function onWingCleared(){ const w = S.wing!; showWingResults(w.def, w.st, w.hits); }
+/** the end of a wing, solo or with the team: the rooms you saw, the gems you found and the hits */
+export function showWingResults(def: WingDef, st: WingState, hits: number){
+  $("hTeam").classList.remove("on");
   $("winMode").textContent = t("dungeon");
-  $("winName").textContent = wingName(w.def);
+  $("winName").textContent = wingName(def);
   $("winPrize").innerHTML = "";
   winLabels("wing.rooms", "wing.gems", "wing.hitsLabel");
-  $("winSwings").textContent = `${w.st.seen.length}/${w.def.rooms.length}`;
-  $("winTime").textContent = `${w.st.gems.length}/${gemsIn(w.def)}`;
-  $("winAttempts").textContent = String(w.hits);
+  $("winSwings").textContent = `${st.seen.length}/${def.rooms.length}`;
+  $("winTime").textContent = `${st.gems.length}/${gemsIn(def)}`;
+  $("winAttempts").textContent = String(hits);
   $("bNext").style.display = "none";
   $("bRetry").textContent = t("wing.again");
   $("bWinLevels").textContent = t("back");
@@ -738,7 +741,11 @@ export function initMenus(){
   on("bEnAgain", () => playEndless(true));
   on("bEnMenu", () => goMenu());
   on("bNext", () => { const n = S.def && nextLevel(S.def); if (n) play(n); });
-  on("bRetry", () => { if (S.wing) { playWing(S.wing.def, true); return; } S.attempt++; play(S.def!); });
-  on("bWinLevels", () => { if (S.wing) goMenu(); else goLevels(S.def?.mode, false); });
+  on("bRetry", () => {
+    if (M.wing) { startWingTeam(M.wing.def, true); return; }
+    if (S.wing) { playWing(S.wing.def, true); return; }
+    S.attempt++; play(S.def!);
+  });
+  on("bWinLevels", () => { if (S.wing || M.wing) goMenu(); else goLevels(S.def?.mode, false); });
   S.onWingNote = wingNote;
 }

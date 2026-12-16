@@ -1,7 +1,7 @@
 import type { Boot, Vec } from "../core/types";
 import { beatOf, lethalAt } from "./hazards";
 import { itemLive, nextTileOf } from "./rules";
-import { pressPair, type Room } from "./room";
+import { pressPair, roomMet, type Room } from "./room";
 
 // ---------------------------------------------------------------------------
 // BOTS — stand-in teammates, so co-op rooms can be played and tested solo. A bot steers one
@@ -16,6 +16,13 @@ import { pressPair, type Room } from "./room";
 // Skill is three knobs: how fast it presses, how long it takes to react to a new goal, and how
 // often a press goes to the wrong boot (which can cost the team a life, like a person's slip).
 // Everything random comes from a seed, so a match replays the same way.
+//
+// In a dungeon room (doors.ts), once the room's objective is met (or there is none), a bot has
+// other jobs, in this order: pick up a key lying in this room (keys open doors anywhere in the wing); hold a plate
+// down so the others can go through its door (the nearest bot does it), or, when the person
+// is the one on the plate, go through that door; go to its `dest` door if it has one (the
+// tests give the lead bot a route); and otherwise follow the person it plays with (`lead`).
+// It never steps onto an open door it wasn't sent to: the first pair through takes the team.
 // ---------------------------------------------------------------------------
 
 /** one decision per tick: 0 wait, 1 press the left boot, 2 press the right boot (as in the solver) */
@@ -60,19 +67,31 @@ export function rng(seed: number): () => number {
 const cheb = (p: Vec, q: Vec) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
 const same = (p: Vec, q: Vec) => p.x === q.x && p.y === q.y;
 
+// ---- dungeon rooms: jobs between the things to do -----------------------------------------
+/** a job in a dungeon room: tiles to reach (any of them), and whether to stay once on one */
+interface Job { id: number; tiles: Vec[]; hold: boolean }
+/** job ids, kept as the plan's target: a changed job means a new plan */
+const KEY = -10, PLATE = -20, THROUGH = -30, DEST = -40, FOLLOW = -50;
+const on = (p: { boots: Vec[] }, q: Vec) => p.boots.some(b => same(b, q));
+
 export class Bot {
   /** the light this bot is going for, or -1. Other bots read it to split the work */
   target = -1;
   private plan: Plan | null = null;
   private rand: () => number;
 
-  constructor(readonly me: number, readonly skill: Skill, seed: number) { this.rand = rng(seed); }
+  /** a dungeon room's door to head for, by where it leads (set by the tests for a lead bot) */
+  dest: string | null = null;
+
+  constructor(readonly me: number, readonly skill: Skill, seed: number, readonly lead = 0) { this.rand = rng(seed); }
 
   /** this tick's action. `team` is every bot in the room, for their claims */
   act(room: Room, team: readonly (Bot | null)[]): Action {
     const p = room.pairs[this.me];
     if (room.status !== "play" || !p.alive) { this.plan = null; this.target = -1; return 0; }
-    if (!this.valid(room)) this.think(room, team);
+    const job = room.lv.doors.length && roomMet(room) ? this.job(room, team) : null;
+    if (job) { if (!this.valid(room) || this.plan?.target !== job.id) this.seek(room, job); }
+    else if (!this.valid(room)) this.think(room, team);
     const pl = this.plan;
     if (!pl || pl.i >= pl.acts.length) { this.plan = null; return 0; }
     let a = pl.acts[pl.i++];
@@ -165,6 +184,103 @@ export class Bot {
     if (!best) acts.length = Math.min(acts.length, pace * 3);
     this.plan = { tick0: T, acts, states, target: best ? best.item : -1, i: 0 };
     this.target = best ? best.item : -1;
+  }
+
+  /** what to do in a dungeon room once its objective is met, or null to fall back on `think` */
+  private job(room: Room, team: readonly (Bot | null)[]): Job | null {
+    const lv = room.lv, me = room.pairs[this.me];
+    // a key lying in this room: every key opens a door somewhere in the wing, so take it
+    const key = lv.keys.find(k => !room.keys.includes(k.id));
+    if (key) return { id: KEY, tiles: [key], hold: false };
+    // plates: someone holds, someone goes through. The lead (the person; in the tests, a bot
+    // standing in for them) picks the way and never holds a plate
+    const leads = (j: number) => j === this.lead || !team[j];
+    if (!leads(this.me)) for (const pl of lv.plates) {
+      const door = lv.doors.find(d => d.plate === pl.id);
+      if (!door) continue;
+      // the person is holding it: go through, and take the team with you
+      if (room.pairs.some((p, j) => p.alive && leads(j) && on(p, pl))) return { id: THROUGH, tiles: [door], hold: false };
+      // the nearest bot holds it, unless another bot already does
+      if (room.pairs.some((p, j) => j !== this.me && p.alive && on(p, pl)) && !on(me, pl)) continue;
+      const d = (j: number) => !leads(j) && team[j] && room.pairs[j].alive ? Math.min(cheb(room.pairs[j].boots[0], pl), cheb(room.pairs[j].boots[1], pl)) : Infinity;
+      const nearest = room.pairs.map((_, j) => j).reduce((m, j) => (d(j) < d(m) ? j : m));
+      if (nearest === this.me) return { id: PLATE, tiles: [pl], hold: true };
+    }
+    if (this.dest) {
+      const d = lv.doors.find(x => x.to === this.dest);
+      if (d) return { id: DEST, tiles: [d], hold: false };
+    }
+    // follow the person: any tile next to their boots
+    const lead = room.pairs[this.lead];
+    if (!lead || this.lead === this.me || !lead.alive) return null;
+    const near: Vec[] = [];
+    for (const b of lead.boots) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const q = { x: b.x + dx, y: b.y + dy };
+      if (q.x < 0 || q.y < 0 || q.x >= lv.w || q.y >= lv.h || lv.doors.some(d => same(d, q)) || lead.boots.some(o => same(o, q))) continue;
+      near.push(q);
+    }
+    if (near.some(q => on(me, q))) return { id: FOLLOW, tiles: near, hold: true };
+    return { id: FOLLOW, tiles: near, hold: false };
+  }
+
+  /**
+   * Plan a route to a job's tiles with the same look-ahead as `think`, never stepping onto an
+   * open door that isn't one of them. Already there and holding: the safe way to stay, pressing
+   * as little as it can (a plate must keep a boot on it).
+   */
+  private seek(room: Room, job: Job): void {
+    const lv = room.lv, p = room.pairs[this.me], { pace } = this.skill, T = room.tick;
+    const goal = (q: Vec) => job.tiles.some(t => same(t, q));
+    // never onto a door that isn't the job, open or not: it may open on the way, and the first
+    // pair through takes the whole team
+    const shut = new Set(lv.doors.filter(d => !goal(d)).map(d => d.y * lv.w + d.x));
+    const deadly = (q: Vec, tick: number) => !!lethalAt(lv, q.x, q.y, tick);
+    const root: Node = { a: { ...p.boots[0] }, b: { ...p.boots[1] }, since: p.lastMoveTick < 0 ? pace : Math.min(pace, T - p.lastMoveTick), parent: null, act: 0, presses: 0 };
+    const there = (n: Node) => goal(n.a) || goal(n.b);
+    let layer: Node[] = [root], found: Node | null = null, lastAlive: Node[] = [root];
+    const holding = job.hold && there(root);
+    for (let t = 0; t < HORIZON && layer.length && !found; t++) {
+      const next = new Map<string, Node>();
+      for (const n of layer) {
+        for (const act of [1, 2, 0] as Action[]) {
+          if (act && n.since < pace) continue;
+          let a = n.a, b = n.b;
+          if (act) {
+            const who: Boot = act === 1 ? 0 : 1, to = nextTileOf(lv, [a, b], who);
+            if (who === 0) a = { x: to.x, y: to.y }; else b = { x: to.x, y: to.y };
+            if (shut.has(a.y * lv.w + a.x) || shut.has(b.y * lv.w + b.x)) continue;
+            if (deadly(a, T + t) || deadly(b, T + t)) continue;
+          }
+          if (deadly(a, T + t + 1) || deadly(b, T + t + 1)) continue;
+          const node: Node = { a, b, since: act ? 1 : Math.min(pace, n.since + 1), parent: n, act, presses: n.presses + (act ? 1 : 0) };
+          if (holding && !there(node)) continue;               // holding: never step off
+          if (!holding && there(node)) { found = node; break; }
+          const k = `${a.x},${a.y},${b.x},${b.y},${node.since}`;
+          const old = next.get(k);
+          if (!old || node.presses < old.presses) next.set(k, node);
+        }
+        if (found) break;
+      }
+      layer = [...next.values()];
+      if (layer.length) lastAlive = layer;
+    }
+    // not there within the look-ahead: of the safe routes, the one that ends nearest the job
+    // (holding: they all end on it, so the one pressing least), and think again on the way
+    let end: Node | null = found;
+    if (!end) {
+      const pool = layer.length ? layer : lastAlive;
+      const dist = (n: Node) => holding ? 0 : Math.min(...job.tiles.map(q => Math.min(cheb(n.a, q), cheb(n.b, q))));
+      end = pool.reduce((m, n) => { const d = dist(n) - dist(m); return d < 0 || (d === 0 && n.presses < m.presses) ? n : m; }, pool[0]);
+    }
+    if (!end || end === root) { this.plan = { tick0: T, acts: [0], states: [root], target: job.id, i: 0 }; this.target = -1; return; }
+    const path: Node[] = [];
+    for (let c: Node | null = end; c && c.parent; c = c.parent) path.push(c);
+    path.reverse();
+    const acts = path.map(n => n.act), states = [root, ...path.slice(0, -1)];
+    // following a moving person, or holding: look again soon
+    if (!found || job.id === FOLLOW) acts.length = Math.min(acts.length, pace * 3);
+    this.plan = { tick0: T, acts, states, target: job.id, i: 0 };
+    this.target = -1;
   }
 }
 

@@ -1,6 +1,7 @@
 import { DIRS, dirBetween, rot } from "../core/dirs";
 import type { Boot, Item, Level, Run, Vec } from "../core/types";
 import { beatOf, lethalAt } from "./hazards";
+import { doorIsOpen, doorUnder, newPlates, stepOnFinds } from "./doors";
 
 // ---------------------------------------------------------------------------
 // RULES — the whole game in pure functions. Time moves in ticks; hazards step once per beat
@@ -29,7 +30,7 @@ export function newRun(lv: Level, opts: { start?: readonly [Vec, Vec]; keys?: re
     boots: [{ ...st[0] }, { ...st[1] }],
     taken: lv.items.map(() => false), got: 0, nextOrder: 1,
     status: "play", cause: "", lastMoveTick: -1, moves: 0, last: null,
-    keys: [...(opts.keys || [])], gems: lv.gems.map(() => false), exit: -1, solved: !!opts.solved,
+    keys: [...(opts.keys || [])], gems: lv.gems.map(() => false), exit: -1, solved: !!opts.solved, ...newPlates(lv),
   };
   resolve(r);
   return r;
@@ -98,13 +99,10 @@ export function resolve(r: Run): void {
       if (it.order) r.nextOrder++;
     }
   }
-  // a dungeon room: keys and gems are picked up by stepping on them; it is left by an open door
+  // a dungeon room (doors.ts): keys, gems and plates under the boots; it is left by an open door
   if (lv.doors.length) {
-    for (const boot of r.boots) {
-      for (const k of lv.keys) if (k.x === boot.x && k.y === boot.y && !r.keys.includes(k.id)) r.keys.push(k.id);
-      lv.gems.forEach((g, i) => { if (g.x === boot.x && g.y === boot.y) r.gems[i] = true; });
-    }
-    const i = lv.doors.findIndex((d, i) => doorOpen(r, i) && r.boots.some(p => p.x === d.x && p.y === d.y));
+    stepOnFinds(r, r.boots);
+    const i = doorUnder(r, r.boots, objectiveMet(r), false);
     if (i >= 0) { r.exit = i; r.status = "won"; }
     return;
   }
@@ -117,11 +115,8 @@ export function objectiveMet(r: Run): boolean {
   if (r.solved || (lv.def.mode === "destination" && !lv.goal)) return true;
   return won(r);
 }
-/** door `i` of a dungeon room can be gone through: the objective is met and its key is held */
-export function doorOpen(r: Run, i: number): boolean {
-  const d = r.lv.doors[i];
-  return objectiveMet(r) && (!d.lock || r.keys.includes(d.lock));
-}
+/** door `i` of a dungeon room can be gone through now (doors.ts): alone, a plate holds for a while */
+export function doorOpen(r: Run, i: number): boolean { return doorIsOpen(r, i, objectiveMet(r), false); }
 
 function won(r: Run): boolean {
   const lv = r.lv;

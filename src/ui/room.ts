@@ -2,9 +2,10 @@ import type { LevelDef } from "../core/types";
 import { sfx } from "../audio/audio";
 import type { SkillId } from "../game/bot";
 import type { Boot } from "../core/types";
-import { bestKey, hostOver, leaveMatch, M, payRoom, PLAYER_COLORS, remotePress, restartMatch, startMatch, startOnline, takeOver, type Final, type MatchNet, type Slot } from "../game/match";
+import { bestKey, hostOver, leaveMatch, M, payRoom, PLAYER_COLORS, remotePress, restartMatch, startMatch, startOnline, startWingMatch, takeOver, type Final, type MatchNet, type Slot } from "../game/match";
+import type { WingDef } from "../game/wing";
 import { coins } from "../storage/wallet";
-import { beatsLeft, teamLives } from "../game/room";
+import { beatsLeft, roomMet, teamLives } from "../game/room";
 import { TICK_MS } from "../game/session";
 import { parseLevel } from "../levels/parse";
 import { forPlayers, ROOMS } from "../levels/rooms";
@@ -14,7 +15,7 @@ import { save, writeSave } from "../storage/save";
 import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
 import { A } from "../net/account";
 import { INVITE_MS, invite, leave, myId, netNow, onHosting, onParty, onPartyMsg, P, partySend, publishLobby, uninvite, type SeatWire } from "../net/party";
-import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, toast, type Tab } from "./menus";
+import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, showWingResults, toast, wingName, wingNote, type Tab } from "./menus";
 import { fitHud } from "./fit";
 
 // ---------------------------------------------------------------------------
@@ -365,17 +366,25 @@ export function leaveTogether(){ leaveMatch(); leave(); goMenu(); }
 export const isGuestInRoom = () => !!M.net && !M.host;
 
 // ---- in the room ----------------------------------------------------------------------------
+// ---- the Dungeon with the team (game/match.ts startWingMatch) -----------------------------------
+/** play a wing with the lobby's team (you and bots, on this phone for now) */
+export function startWingTeam(w: WingDef, fresh = false){
+  if (teamSize() < 2 || P.role === "guest") return;
+  startWingMatch(w, slots(), fresh);
+  enterRoom();
+}
+
 /** show the board for a (re)started match */
 export function enterRoom(){
   const d = M.def!;
   setAccent(ACCENT[d.mode]);
-  $("hMode").textContent = t("coop.hudMode", { n: M.slots.length });
+  $("hMode").textContent = M.wing ? wingName(M.wing.def) : t("coop.hudMode", { n: M.slots.length });
   $("hName").textContent = levelName(d);
   $("hGoalLabel").textContent = t(d.mode === "survival" ? "hud.goal.survive" : "hud.goal.lights");
   $("hDots").innerHTML = M.slots.map((_, i) => `<i style="--c:${PLAYER_COLORS[i]}"></i>`).join("");
   $("hTeam").classList.add("on");
   show(null);
-  toast(levelHint(d));
+  toast(M.wing ? "" : levelHint(d));
 }
 
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -387,14 +396,19 @@ export function syncRoomHud(){
   const s = left === null ? null : Math.ceil(left * r.lv.beat * TICK_MS / 1000);
   // Survival's clock is its goal, so it goes in the goal slot; elsewhere it's the time limit
   const survival = r.lv.def.mode === "survival";
-  const v = survival ? clockText(s || 0) : `${r.got}/${r.lv.items.length}`, el = $("hGoalVal");
+  // a dungeon room: once its objective is met, the way out is open
+  const open = !!M.wing && roomMet(r);
+  const label = open ? t("hud.goal.exit") : t(survival ? "hud.goal.survive" : "hud.goal.lights");
+  if ($("hGoalLabel").textContent !== label) $("hGoalLabel").textContent = label;
+  const v = open ? t("wing.open") : survival ? clockText(s || 0) : `${r.got}/${r.lv.items.length}`, el = $("hGoalVal");
+  el.classList.toggle("open", open);
   // a value growing a character can crowd the level's name: fit the HUD again when it does
   let grew = el.textContent!.length !== v.length;
   if (el.textContent !== v) el.textContent = v;
   const lives = `♥ ${Math.max(0, r.lives)}`, hl = $("hLives");
   if (hl.textContent!.length !== lives.length) grew = true;
   if (hl.textContent !== lives) hl.textContent = lives;
-  const clock = survival || s === null ? "" : clockText(s), hc = $("hClock");
+  const clock = survival || s === null || open ? "" : clockText(s), hc = $("hClock");
   if (hc.textContent!.length !== clock.length) grew = true;
   if (hc.textContent !== clock) hc.textContent = clock;
   if (grew) fitHud();
@@ -404,6 +418,7 @@ export function syncRoomHud(){
 
 // ---- results --------------------------------------------------------------------------------
 function onOver(){
+  if (M.wing) { showWingResults(M.wing.def, M.wing.st, M.wing.hits); return; }
   const f = M.final, r0 = M.room!;
   // a guest shows the host's result; anyone else their own room
   const r = f ? { ...r0, tick: f.tick, status: f.status, why: f.why, lives: f.lives, got: f.got,
@@ -436,6 +451,8 @@ function onOver(){
 
 /** play the room again: online the host starts it again for everyone */
 export function againRoom(){
+  // the Dungeon: Restart starts the room over from its door (free, like a wipe)
+  if (M.wing) { M.active = true; restartMatch(1.5); enterRoom(); return; }
   if (M.net) { if (M.host && M.def) startTogether(M.def); return; }
   // every attempt pays the fee (short of coins: back to the rooms)
   if (!M.def || !payRoom(M.def)) { roomLevels(); return; }
@@ -443,6 +460,7 @@ export function againRoom(){
 }
 /** from a room (results or pause) back to that mode's co-op levels */
 export function roomLevels(){
+  if (M.wing) { leaveMatch(); goMenu(); return; }
   if (isGuestInRoom()) { leaveTogether(); return; }
   stopTogether();
   const m = M.def?.mode; leaveMatch(); goLevels(m, true);
@@ -452,6 +470,8 @@ function roomLobby(){ if (M.net && M.host) stopTogether(); goLobby(); }
 
 export function initRoom(){
   M.onOver = onOver;
+  // the Dungeon: each room's name and colour as the team comes in; a word on keys and gems
+  M.onWingNote = n => { if (n.kind === "room") { if (M.def) { setAccent(ACCENT[M.def.mode]); $("hName").textContent = levelName(M.def); fitHud(); } toast(""); } else wingNote(n); };
   const on = (id: string, fn: () => void) => $(id).addEventListener("click", () => { sfx("click"); fn(); });
   on("bRoomNext", () => { if (teamSize() >= 2 && P.role !== "guest") goModes(true); });
   on("bRoomBack", lobbyBack);

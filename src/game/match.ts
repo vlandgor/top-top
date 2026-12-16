@@ -7,7 +7,8 @@ import { earn, spend } from "../storage/wallet";
 import { save, writeSave } from "../storage/save";
 import { Bot, SKILLS, type SkillId } from "./bot";
 import { advanceRoom, canPressPair, newRoom, pressPair, type Room } from "./room";
-import { TICK_MS, type SwingAnim } from "./session";
+import { TICK_MS, type SwingAnim, type WingNote } from "./session";
+import { arrivals, keepFinds, leaveRoom, newWing, roomOf, type WingDef, type WingState } from "./wing";
 
 // ---------------------------------------------------------------------------
 // MATCH — a live co-op room, the way session.ts is a live solo level: real time, the
@@ -98,6 +99,16 @@ export const M = {
   paidFor: null as string | null,
   /** the coins the last win paid this player */
   reward: 0,
+  /**
+   * The Dungeon with a team: the wing, where the team is in it, the room wipes so far, and the
+   * slide of the room coming in. On this phone only for now (bots); online comes next
+   */
+  wing: null as null | { def: WingDef; st: WingState; hits: number; slide: { t0: number; dx: number; dy: number } | null },
+  /** when the current room ended (a door, or a wipe), seconds */
+  endAt: 0,
+  /** seconds of countdown before play: the full one to start, a short one after a wipe */
+  countS: COUNTDOWN_S,
+  onWingNote: null as null | ((note: WingNote) => void),
 };
 
 // ---- coins: every person pays a room's fee from their own wallet; bots play free ------------
@@ -117,13 +128,13 @@ export function payRoom(def: LevelDef): boolean {
 }
 
 export function startMatch(def: LevelDef, slots: Slot[]){
-  M.net = null; M.host = true;
+  M.net = null; M.host = true; M.wing = null;
   begin(def, slots, (Math.random() * 2 ** 31) | 0);
 }
 
 /** play a room together: every phone calls this with the same room, seats, seed and start */
 export function startOnline(def: LevelDef, slots: Slot[], seed: number, startAt: number, host: boolean, net: MatchNet){
-  M.net = net; M.host = host; M.startAt = startAt;
+  M.net = net; M.host = host; M.startAt = startAt; M.wing = null;
   begin(def, slots, seed);
 }
 
@@ -137,10 +148,13 @@ function begin(def: LevelDef, slots: Slot[], seed: number){
 }
 
 /** solo-phone rooms only: online, a restart is a new start from the host */
-export function restartMatch(){
-  const lv = M.lv!;
-  M.room = newRoom(lv, M.slots.length);
-  M.bots = M.slots.map((s, i) => s.kind === "bot" ? new Bot(i, SKILLS[s.skill], M.seed + i * 7919) : null);
+export function restartMatch(count = COUNTDOWN_S){
+  const lv = M.lv!, w = M.wing, n = M.slots.length;
+  M.room = w ? newRoom(lv, n, { starts: arrivals(w.def, w.st, n), keys: w.st.keys, solved: w.st.solved.includes(w.st.room) }) : newRoom(lv, n);
+  // bots follow the person playing (in a dungeon, between the things to do)
+  const lead = Math.max(0, M.slots.findIndex(s => s.kind === "you"));
+  M.bots = M.slots.map((s, i) => s.kind === "bot" ? new Bot(i, SKILLS[s.skill], M.seed + i * 7919, lead) : null);
+  M.countS = count;
   M.acc = 0; M.buffered = 0; M.pickedAt.clear();
   M.anims = M.slots.map(() => null);
   M.diedAt = M.slots.map(() => -9); M.spawnAt = M.slots.map(() => -9);
@@ -149,7 +163,7 @@ export function restartMatch(){
 }
 
 /** out of the room for the lobby, the levels or the menu: the next start pays again */
-export function leaveMatch(){ M.active = false; M.room = null; M.net = null; M.paidFor = null; }
+export function leaveMatch(){ M.active = false; M.room = null; M.net = null; M.paidFor = null; M.wing = null; }
 
 /** online, the host: a player left mid-room, so a bot plays their pair from now on */
 export function takeOver(pair: number, skill: SkillId = "normal"){
@@ -227,7 +241,7 @@ function rollback(from: number){
 /** a copy of the room to roll back to (the level itself is shared, it never changes) */
 function cloneRoom(r: Room): Room {
   return {
-    ...r, taken: r.taken.slice(),
+    ...r, taken: r.taken.slice(), keys: r.keys.slice(), gems: r.gems.slice(), plateOn: r.plateOn.slice(), plateAt: r.plateAt.slice(),
     pairs: r.pairs.map(p => ({
       ...p, boots: [{ ...p.boots[0] }, { ...p.boots[1] }], last: p.last && { ...p.last },
       diedAt: p.diedAt && [{ ...p.diedAt[0] }, { ...p.diedAt[1] }],
@@ -247,8 +261,14 @@ function doPress(i: number, who: Boot){
 
 /** run a change to the room and turn what it did into effects and sounds */
 function track(change: () => void){
-  const r = M.room!, got = r.got, alive = r.pairs.map(p => p.alive);
+  const r = M.room!, got = r.got, alive = r.pairs.map(p => p.alive), keys = r.keys.length, gems = r.gems.filter(Boolean).length;
   change();
+  if (M.wing) {
+    // the Dungeon: a key or a gem the team just found
+    if (r.keys.length > keys) { sfx("bonus"); M.onWingNote?.({ kind: "key", id: r.keys[r.keys.length - 1] }); }
+    const g = r.gems.filter(Boolean).length;
+    if (g > gems) { sfx("coin"); M.onWingNote?.({ kind: "gem", found: M.wing.st.gems.length + g, of: M.wing.def.rooms.reduce((n, x) => n + (x.gems?.length || 0), 0) }); }
+  }
   if (r.got > got) {
     r.taken.forEach((t, i) => { if (t && !M.pickedAt.has(i)) M.pickedAt.set(i, M.now); });
     sfx("pick", r.got);
@@ -264,6 +284,7 @@ function track(change: () => void){
 function ended(){
   const r = M.room!;
   if (r.status === "play" || (M.phase !== "play" && M.phase !== "paused")) return;
+  if (M.wing) { wingRoomEnded(); return; }
   setPhase("over");
   if (r.status === "won") { sfx("win"); recordWin(); }
   if (M.net && M.host) M.net.over?.(r);
@@ -331,7 +352,13 @@ export function updateMatch(dt: number){
   if (!M.active || !r) return;
   if (M.net) { updateOnline(); return; }
   if (M.phase === "count") {
-    if (M.now - M.phaseAt >= COUNTDOWN_S) { setPhase("play"); sfx("beat", 0); botsTurn(); }
+    if (M.now - M.phaseAt >= M.countS) { setPhase("play"); sfx("beat", 0); botsTurn(); }
+    return;
+  }
+  // the Dungeon: through a door, the next room comes in; after a wipe, the room starts over
+  if (M.wing && M.phase === "play" && r.status !== "play") {
+    if (r.status === "won" && M.now - M.endAt > 0.12) enterWingRoom();
+    else if (r.status === "lost" && M.now - M.endAt > 0.9) restartMatch(1.5);
     return;
   }
   if (M.phase === "over") {
@@ -374,4 +401,71 @@ function recordWin(){
   const k = bestKey(def.id, M.slots.length), t = M.room!.tick;
   save.roomBest = save.roomBest || {};
   if (!save.roomBest[k] || t < save.roomBest[k]) { save.roomBest[k] = t; writeSave(); }
+}
+
+// ---- the Dungeon with a team (game/wing.ts, docs/dungeon-design.md) ---------------------------
+// The same wing as solo, with 2-4 pairs. The first pair through an open door takes the team to
+// the next room; a wipe (the room's lives gone) starts the room over from its door, after a
+// short count in. The wing is saved at every door, shared with solo play. On this phone only for
+// now: you and bots.
+
+/** play a wing with the team: where it was left, or from its start (`fresh`) */
+export function startWingMatch(def: WingDef, slots: Slot[], fresh = false){
+  M.net = null; M.host = true;
+  const kept = save.wings?.[def.id];
+  const st = !fresh && kept && !kept.cleared ? kept : newWing(def);
+  M.wing = { def, st, hits: 0, slide: null };
+  M.slots = slots.filter(s => s.kind !== "open");
+  M.you = M.slots.findIndex(s => s.kind === "you");
+  M.seed = (Math.random() * 2 ** 31) | 0;
+  M.active = true; M.paidFor = null;
+  keepWing();
+  enterWingRoom(true);
+}
+
+/** the room the team is in: from its door, sliding in from the way the team came */
+function enterWingRoom(first = false){
+  const w = M.wing!, prev = M.room, n = M.slots.length;
+  if (!first && prev && prev.exit >= 0) {
+    const d = prev.lv.doors[prev.exit];
+    w.slide = { t0: M.now, dx: d.x === 0 ? -1 : d.x === prev.lv.w - 1 ? 1 : 0, dy: d.y === 0 ? -1 : d.y === prev.lv.h - 1 ? 1 : 0 };
+  } else w.slide = null;
+  const def = roomOf(w.def, w.st.room);
+  M.def = def; M.lv = parseLevel(forPlayers(def, n));
+  restartMatch();
+  // through a door the team plays on at once; only the wing's first room counts in
+  if (!first) setPhase("play");
+  M.onWingNote?.({ kind: "room" });
+}
+
+/** the room ended: through a door (on to the next, or the wing's end), or a wipe */
+function wingRoomEnded(){
+  const w = M.wing!, r = M.room!;
+  M.endAt = M.now;
+  if (r.status === "lost") {
+    w.st = keepFinds(w.st, r); w.hits++;
+    keepWing();
+    sfx("die");
+    return;
+  }
+  w.st = leaveRoom(w.st, r);
+  if (w.st.cleared) {
+    save.wingsDone = save.wingsDone || {};
+    const was = save.wingsDone[w.def.id];
+    save.wingsDone[w.def.id] = { hits: Math.min(was?.hits ?? Infinity, w.hits), gems: [...new Set([...(was?.gems || []), ...w.st.gems])] };
+    if (save.wings) delete save.wings[w.def.id];
+    writeSave();
+    setPhase("over");
+    sfx("win");
+    return;
+  }
+  keepWing();
+  sfx("bonus");
+}
+
+function keepWing(){
+  const w = M.wing; if (!w || w.st.cleared) return;
+  save.wings = save.wings || {};
+  save.wings[w.def.id] = w.st;
+  writeSave();
 }

@@ -1,6 +1,7 @@
 import type { Level, Run, Vec } from "../core/types";
 import { beatOf } from "./hazards";
 import { advance, itemLive, newRun, press } from "./rules";
+import { holdTicks } from "./doors";
 
 // ---------------------------------------------------------------------------
 // SOLVER — breadth-first search over every tick: at each one the player can wait or press
@@ -15,7 +16,7 @@ export type Action = 0 | 1 | 2;
 export interface Solution { actions: Action[]; ticks: number; presses: number }
 
 function clone(r: Run): Run {
-  return { ...r, boots: [{ ...r.boots[0] }, { ...r.boots[1] }], taken: r.taken.slice(), keys: r.keys.slice(), gems: r.gems.slice() };
+  return { ...r, boots: [{ ...r.boots[0] }, { ...r.boots[1] }], taken: r.taken.slice(), keys: r.keys.slice(), gems: r.gems.slice(), plateOn: r.plateOn.slice(), plateAt: r.plateAt.slice() };
 }
 
 // only the pickups on the board right now can still change anything, so only they go in the key
@@ -30,6 +31,8 @@ function key(r: Run, cooldown: number): string {
   const a = r.boots[0], b = r.boots[1];
   let k = `${a.x},${a.y},${b.x},${b.y},${r.got},${Math.min(r.tick - r.lastMoveTick, cooldown)},${r.keys.length},`;
   for (const i of liveItems(r.lv, beatOf(r.lv, r.tick))) k += r.taken[i] ? "1" : "0";
+  // a plate's hold still running matters: how long ago it was last stood on (capped past the hold)
+  if (r.plateAt.length) { const cap = holdTicks(r.lv) + 1; for (const at of r.plateAt) k += "," + Math.min(cap, r.tick - at); }
   return k;
 }
 

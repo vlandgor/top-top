@@ -106,8 +106,10 @@ export interface SafeDef {
  * of it ("end"). It opens once the room's objective is met (a path room has none), and a door
  * with a `lock` also needs that key. Arriving through the door from the far side, your boots
  * stand at `start` ("ax,ay bx,by", left boot first); a door that is never arrived through needs none.
+ * A door with a `plate` also needs that plate held down: alone, it stays open for the room's
+ * `hold` beats after you step off; in a team, only while someone stands on it.
  */
-export interface DoorDef { at: string; to: string; start?: string; lock?: string }
+export interface DoorDef { at: string; to: string; start?: string; lock?: string; plate?: string }
 
 /** what a dungeon room is for in its wing (docs/dungeon-design.md): it sets the pacing */
 export type RoomKind = "path" | "trial" | "puzzle" | "secret" | "boss";
@@ -158,6 +160,9 @@ export interface LevelDef {
   kind?: RoomKind;
   keys?: string[];
   gems?: string[];
+  /** plates ("x,y id") that hold doors open, and how many beats one holds alone. default 4 */
+  plates?: string[];
+  hold?: number;
   /** an Endless board (levels/endless.ts): a hit ends the run instead of retrying */
   endless?: boolean;
   /** a one-line tip shown on the level's first attempt */
@@ -186,7 +191,7 @@ export interface Sweep extends Required<Omit<SweepDef, "gaps">> { gaps: number[]
 
 export type Safe = Required<SafeDef>;
 
-export interface Door { x: number; y: number; to: string; lock: string; start: [Vec, Vec] | null }
+export interface Door { x: number; y: number; to: string; lock: string; plate: string; start: [Vec, Vec] | null }
 export interface Key { x: number; y: number; id: string }
 
 export interface Level {
@@ -215,6 +220,7 @@ export interface Level {
   doors: Door[];
   keys: Key[];
   gems: Vec[];
+  plates: Key[];
 }
 
 // ---- a run of one level ------------------------------------------------------------------
@@ -242,4 +248,7 @@ export interface Run {
   exit: number;
   /** a dungeon room solved on an earlier visit: its doors are open from the start */
   solved: boolean;
+  /** each plate: whether a boot stands on it now, and the last tick one did */
+  plateOn: boolean[];
+  plateAt: number[];
 }
