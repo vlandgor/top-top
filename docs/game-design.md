@@ -300,16 +300,19 @@ the in-game HUD's: dark, colour marks what matters, and the only filled button i
   changes. Play, Boots, Friends and Settings are built.
 - **Play tab** (Dota-style lobby): the panels sit around the edges and the **middle stays open
   for featured content**: new modes, events, promos.
-  - *Left, solo:* the five modes as a list, the one you were last in picked out in its colour
-    with its next level (*Lv 4 ›*), a paid mode still locked with a gold lock; tapping a mode
-    opens its levels. Under it, **Solo · continue**: the mode, the next level's number and name,
-    and a button straight into it (the card itself opens the mode's levels). When a mode is all
-    cleared it moves on to the next mode with a level to play.
-  - *Middle:* your boots on a glowing floor in a dashed frame, stepping on the beat, with the
-    featured item under them (now: *New mode · Waves*). What it features is the first entry of
-    `FEATURED` in `src/ui/menus.ts` whose condition holds: new content goes at the top of that
-    list. Under the middle, **Daily run**: a gold pill with the time left today (*Free · 8h left*),
-    or *Back in …* once played (tapping it then shows what today's run earned).
+  - *Left, the single rooms:* one panel, **Rooms**: the five modes as a list with how many are
+    cleared, the one you were last in picked out in its colour with its next level (*Lv 4 ›*), a
+    paid mode with a gold lock; tapping a mode opens its levels. At its foot a green button straight
+    into your next level, with the mode's dot. Under the panel, a dashed *More coming soon*: room
+    kept for what comes.
+  - *Middle, featured:* the **Dungeon**. A map of the wing: rooms you've been in lit in their mode's
+    colour (path rooms white), the rooms next to them as dashed "?", the rest dark; gold dashed
+    paths behind a missing key; a red crown on the boss room; gems you found in white; your boots
+    stepping in the room you're in. The map is fitted to what it shows, so it grows as you explore.
+    Under it: *Dungeon · new*, the wing's name, where you are (*In Switch Room · 6 of 9 rooms*),
+    who goes (*alone*, or *team of 2* from the lobby's team), and a green **Enter / Continue /
+    Again**. The map opens it too. What it features is the first entry of `FEATURED` in
+    `src/ui/menus.ts` that shows; each entry draws its own middle. Under the middle, **Daily run**.
   - *Right, co-op* (a little more weight than solo): **Team · co-op** with the four seats (your
     team's pairs stepping in their colours, open seats dashed) and how many are in it; tapping it
     opens the lobby. **Friends** online with what they're doing and *Invite* (as many rows as fit

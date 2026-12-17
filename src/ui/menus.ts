@@ -8,7 +8,8 @@ import { gemsIn, roomOf, type WingDef, type WingState } from "../game/wing";
 import { E, msToTomorrow } from "../game/endless";
 import { newRun, objectiveMet, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
-import { drawMenuStage, drawPreview, drawSeat, drawSkinThumb } from "../render/draw";
+import { drawPreview, drawSeat, drawSkinThumb, drawWingMap } from "../render/draw";
+import { WINGS } from "../levels/wings";
 import { mySkin } from "../render/skins";
 import { ACCENT, C, GOLD, SAFE } from "../render/theme";
 import { leaveMatch, M, pauseMatch, resumeMatch, roomFeeNow, roomRewardNow, clearedBefore } from "../game/match";
@@ -119,18 +120,48 @@ export function goMenu(which: Tab = "play"){
 }
 
 // ---- the Play tab ----------------------------------------------------------------------------
-// Solo down the left (the modes, and where you're up to), co-op down the right (the team, friends
-// online, Play together), and the middle kept open for featured content, with today's run under it.
+// The single rooms down the left (one panel: the modes, and a button into your next level; the
+// space under it kept for what comes), the team down the right (seats, friends online, Play
+// together), and the middle featuring the Dungeon, with today's run under it.
 
 /**
- * What the open middle features: the first entry whose `show` holds. New content, events and
- * promos go at the top of this list; the boots on the floor are drawn under whichever it is
+ * What the middle features: the first entry whose `show` holds. New content, events and promos
+ * go at the top of this list. Each has a line under its name and an action (`btn`), and draws
+ * itself in the middle (`draw`)
  */
-const FEATURED: { show: () => boolean; tag: () => string; name: () => string; color: string; open: () => void }[] = [
-  { show: () => levelsOf("waves").length > 0, tag: () => t("menu.featNew"), name: () => MODES.find(m => m.id === "waves")!.name, color: ACCENT.waves,
-    open: () => { soloMode = "waves"; goLevels("waves", false); } },
+interface Feature {
+  show: () => boolean; tag: () => string; name: () => string; sub: () => string; who: () => string; btn: () => string;
+  color: string; open: () => void; draw: (c: CanvasRenderingContext2D, w: number, h: number, now: number) => void;
+}
+const FEATURED: Feature[] = [
+  {
+    // the Dungeon's first wing: alone, or with the team in the lobby (you and bots, for now)
+    show: () => WINGS.length > 0,
+    tag: () => t("dg.tag"),
+    name: () => wingName(WINGS[0]),
+    sub: () => dungeonLine(WINGS[0]),
+    who: () => teamSize() >= 2 ? t("dg.team", { n: teamSize() }) : t("dg.alone"),
+    btn: () => t(save.wings?.[WINGS[0].id] ? "dg.continue" : save.wingsDone?.[WINGS[0].id] ? "dg.again" : "dg.enter"),
+    color: "#ffffff",
+    open: () => enterDungeon(WINGS[0]),
+    draw: (c, w, h, now) => drawWingMap(c, w, h, now, mySkin(), WINGS[0], save.wings?.[WINGS[0].id] ?? null, save.wingsDone?.[WINGS[0].id] ?? null),
+  },
 ];
 const featured = () => FEATURED.find(f => f.show());
+
+/** into the Dungeon: with the lobby's team when there is one, else alone */
+function enterDungeon(w: WingDef){
+  sfx("click");
+  if (teamSize() >= 2 && !isGuestInRoom()) startWingTeam(w);
+  else playWing(w);
+}
+/** where you are in a wing, for the Play tab: not started, in a room, or cleared */
+function dungeonLine(w: WingDef): string {
+  const st = save.wings?.[w.id], done = save.wingsDone?.[w.id];
+  if (st) return t("dg.at", { room: levelName(roomOf(w, st.room)), n: st.seen.length, m: w.rooms.length });
+  if (done) return t("dg.done", { a: done.gems.length, b: gemsIn(w) });
+  return t("dg.fresh", { m: w.rooms.length });
+}
 
 /** the solo level to carry on with: the next one in the mode you were in, else in the first mode with one */
 function continueAt(): { mode: Mode; def: LevelDef | null } {
@@ -176,22 +207,19 @@ function renderMenu(){
     box.appendChild(b);
   }
   $("meCleared").textContent = `${cleared}/${all}`;
-  // where you're up to
+  $("roomsCount").textContent = `${cleared} / ${all}`;
+  // the button: your next level, in the mode you're up to
   const at = continueAt(), info = MODES.find(x => x.id === at.mode)!;
-  $("pCont").style.setProperty("--c", ACCENT[at.mode]);
-  $("ctMode").textContent = info.name;
-  if (at.def) {
-    const n = levelsOf(at.mode).indexOf(at.def) + 1;
-    $("ctLevel").textContent = t("menu.levelOf", { n, name: levelName(at.def) });
-    $("ctBtn").textContent = t("lv.level", { n });
-  } else {
-    $("ctLevel").textContent = t("menu.allCleared", { n: levelsOf(at.mode).length });
-    $("ctBtn").textContent = t("menu.replay");
-  }
+  $("ctBtn").textContent = at.def ? t("lv.level", { n: levelsOf(at.mode).indexOf(at.def) + 1 }) : t("menu.replay");
+  $("bContinue").style.setProperty("--c", ACCENT[at.mode]);
+  $("bContinue").setAttribute("aria-label", `${info.name} · ${$("ctBtn").textContent}`);
   // the middle and today's run
   const f = featured();
   $("bFeat").hidden = !f;
-  if (f) { $("ftTag").textContent = f.tag(); $("ftName").textContent = f.name(); $("bFeat").style.setProperty("--c", f.color); }
+  if (f) {
+    $("ftTag").textContent = f.tag(); $("ftName").textContent = f.name(); $("ftSub").textContent = f.sub(); $("ftWho").textContent = f.who(); $("ftBtn").textContent = f.btn();
+    $("bFeat").style.setProperty("--c", f.color);
+  }
   renderDaily();
   // co-op: the team's seats, friends online, Play together
   const seats = menuSeats(), n = teamSize();
@@ -218,8 +246,12 @@ function drawMenu(){
   if (tab === "settings") { drawSettings(); return; }
   if (tab === "friends") return;
   const now = performance.now() / 1000;
-  const st = fitCanvas("menuStage");
-  if (st) drawMenuStage(st.c, st.w, st.h, now, mySkin(), featured()?.color);
+  // the featured item draws above its name and button
+  const st = fitCanvas("menuStage"), f = featured();
+  if (st && f) {
+    const feat = $("bFeat").getBoundingClientRect(), cv = $("menuStage").getBoundingClientRect();
+    f.draw(st.c, st.w, Math.max(40, Math.min(st.h, feat.top - cv.top - 6)), now);
+  }
   const seats = menuSeats();
   $("menuSeats").querySelectorAll("canvas").forEach((cv, i) => {
     const f = fitCanvasEl(cv), s = seats[i];
@@ -652,12 +684,6 @@ function winLabels(a: Key, b: Key, c: Key){
   [a, b, c].forEach((k, i) => { if (spans[i]) spans[i].textContent = t(k); });
   $("bWinLevels").textContent = t("levels");
 }
-/** Settings → Developer: the wing's line, where it was left */
-export function wingLine(w: WingDef): string {
-  const st = save.wings?.[w.id], done = save.wingsDone?.[w.id];
-  if (st) return t("set.wingAt", { room: levelName(roomOf(w, st.room)), n: st.seen.length, m: w.rooms.length });
-  return done ? t("set.wingDone", { a: done.gems.length, b: gemsIn(w) }) : t("set.wingNew", { m: w.rooms.length });
-}
 
 /** back from the game modes screen: to the lobby in co-op, the main menu solo */
 function modesBack(){ if (coop) goLobby(); else goMenu(); }
@@ -686,13 +712,11 @@ export function initMenus(){
   onLanguage(() => goMenu("settings"));
   on("bCoop", goLobby);
   on("bTeam", goLobby);
-  // the button plays where you're up to; the rest of the card opens the mode's levels
-  $("pCont").addEventListener("click", e => {
-    sfx("click");
-    const at = continueAt();
-    if ((e.target as HTMLElement).closest("#bContinue") && at.def) play(at.def); else goLevels(at.mode, false);
-  });
+  // the rooms' button plays where you're up to (all cleared: that mode's levels)
+  on("bContinue", () => { const at = continueAt(); if (at.def) play(at.def); else goLevels(at.mode, false); });
   on("bFeat", () => featured()?.open());
+  // the map itself opens the featured item too
+  $("menuStage").addEventListener("click", () => featured()?.open());
   on("bDaily", () => {
     if (endlessOpen()) { playEndless(); return; }
     // played today: the pill shows what today's run earned for a moment

@@ -4,12 +4,10 @@ import { LEVELS } from "../levels/levels";
 import { IS_DEV } from "../platform/dev";
 import { drawSkinStage } from "../render/draw";
 import { mySkin } from "../render/skins";
-import { resetSave, writeSave } from "../storage/save";
+import { resetSave, save, writeSave } from "../storage/save";
 import { canUnlock, setUnlockAll, unlockAll } from "../storage/wallet";
-import { $, playWing, wingLine, wingName } from "./menus";
+import { $ } from "./menus";
 import { WINGS } from "../levels/wings";
-import { startWingTeam, teamSize } from "./room";
-import { save } from "../storage/save";
 import { openHowTo } from "./howto";
 import { openSandbox } from "./sandbox";
 import { A, connect, onAccount } from "../net/account";
@@ -95,9 +93,7 @@ const SECTIONS: Section[] = [
   {
     // dev builds only: tools for making the game
     id: "dev", name: () => t("set.dev"), peek: () => unlockAll() ? t("set.on") : "", when: canUnlock,
-    body: () => row(t("set.wing", { name: wingName(WINGS[0]) }), wingLine(WINGS[0]), `<span class="send">${CHEVRON}</span>`, "link", "setWing")
-      + (teamSize() >= 2 ? row(t("set.wingTeam"), t("set.wingTeamSub", { n: teamSize() }), `<span class="send">${CHEVRON}</span>`, "link", "setWingTeam") : "")
-      + (save.wings?.[WINGS[0].id] ? row(t("set.wingRestart"), t("set.wingRestartSub"), `<span class="send">${CHEVRON}</span>`, "link", "setWingNew") : "")
+    body: () => (save.wings?.[WINGS[0].id] ? row(t("set.wingRestart"), t("set.wingRestartSub"), `<span class="send">${CHEVRON}</span>`, "link", "setWingNew") : "")
       + row(t("set.sandbox"), t("set.sandboxSub"), `<span class="send">${CHEVRON}</span>`, "link", "setSandbox")
       + row(t("set.unlockAll"), t("set.unlockAllSub"), sw("optAll", unlockAll())),
   },
@@ -146,12 +142,9 @@ function wire(){
   if (sfxSw) sfxSw.onclick = () => { setSound(!soundOn()); writeSave(); sfx("click"); render(); };
   const musicSw = document.getElementById("optMusic");
   if (musicSw) musicSw.onclick = () => { setMusic(!musicOn()); writeSave(); sfx("click"); render(); };
-  const wing = document.getElementById("setWing");
-  if (wing) wing.onclick = () => { sfx("click"); playWing(WINGS[0]); };
-  const wingTeam = document.getElementById("setWingTeam");
-  if (wingTeam) wingTeam.onclick = () => { sfx("click"); startWingTeam(WINGS[0]); };
+  // the wing forgotten: the Play tab's Dungeon starts from its first room again
   const wingNew = document.getElementById("setWingNew");
-  if (wingNew) wingNew.onclick = () => { sfx("click"); playWing(WINGS[0], true); };
+  if (wingNew) wingNew.onclick = () => { sfx("click"); if (save.wings) delete save.wings[WINGS[0].id]; writeSave(); wingNew.remove(); };
   const sbx = document.getElementById("setSandbox");
   if (sbx) sbx.onclick = () => { sfx("click"); openSandbox(); };
   const how = document.getElementById("setHow");

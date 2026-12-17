@@ -29,6 +29,12 @@ export const WING1: WingDef = {
   id: "dg1",
   name: "The Threshold",
   start: "dg1-entry",
+  // the map, as in the sketch above
+  layout: {
+    "dg1-lights": [2, 0], "dg1-switch": [3, 0], "dg1-vault": [4, 0],
+    "dg1-entry": [0, 1], "dg1-hall": [1, 1], "dg1-fork": [2, 1], "dg1-ante": [3, 1], "dg1-boss": [4, 1],
+    "dg1-secret": [2, 2],
+  },
   rooms: [
     {
       // a quiet first room: one slow sentry to step round, then the door

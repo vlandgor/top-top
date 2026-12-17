@@ -20,6 +20,8 @@ export interface WingDef {
   name: string;
   /** the room the wing starts in; its map has the A and B */
   start: string;
+  /** where each room sits on the wing's map (the Play tab draws it): [column, row] */
+  layout: Record<string, [number, number]>;
   rooms: LevelDef[];
 }
 
@@ -128,5 +130,6 @@ export function checkWing(w: WingDef): string[] {
     }
   }
   if (!ends) bad.push("no door to the end");
+  for (const r of w.rooms) if (!w.layout[r.id]) bad.push(`${r.id}: no place on the wing's map (layout)`);
   return bad;
 }
