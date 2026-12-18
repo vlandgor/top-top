@@ -1,11 +1,19 @@
 import type { LevelDef, Mode } from "../core/types";
 import { COLLECT_ROOMS } from "./rooms-collect";
 import { SURVIVAL_ROOMS } from "./rooms-survival";
+import { PICKED } from "./rooms-picked";
+import { PROOFS } from "./rooms-proofs";
+import { DESTINATION } from "./destination";
+import { SEQUENCE } from "./sequence";
+import { WAVES } from "./waves";
 
 // ---------------------------------------------------------------------------
-// ROOMS — co-op levels for 2-4 players, kept apart from the solo levels in LEVELS. Ten rooms
-// in each mode that has co-op rules (Collect All, Survival): the first is handmade here, rooms
-// 2-10 are made by tools/gen-rooms.ts (rooms-collect.ts, rooms-survival.ts). A room lists one start per player ("ax,ay bx,by", left boot first)
+// ROOMS — the single rooms: 10 per mode, each played alone or by a group of 2-4 (the room
+// adapts: more lights, more shared lives). Alone, a room plays with the solo rules (session.ts);
+// a group plays it with the co-op rules (game/room.ts). Collect All and Survival: room 1 is
+// handmade here, rooms 2-10 are made by tools/gen-rooms.ts (rooms-collect.ts,
+// rooms-survival.ts). Destination, Sequence and Waves: 10 of the mode's solo levels, picked by
+// tools/pick-rooms.ts (rooms-picked.ts), with starts added for a group. A room lists one start per player ("ax,ay bx,by", left boot first)
 // instead of putting A / B on the map; with fewer players the first starts are used. `more`
 // adds lights for a 3rd and 4th player. There's no proof: tests/room.test.ts proves a room
 // by having bot teams clear it at every player count and skill.
@@ -67,12 +75,28 @@ const HANDMADE: LevelDef[] = [
   },
 ];
 
-/** every room, each mode's in order: its handmade first room, then the generated ones */
+/** a solo level as a room: its A / B become the first start, the others follow */
+export function fromLevel(def: LevelDef, more: string[]): LevelDef {
+  let a = "", b = "";
+  def.map.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "A") a = `${x},${y}`; if (ch === "B") b = `${x},${y}`; }));
+  if (!a || !b) throw new Error(`${def.id}: a level made into a room needs A and B`);
+  return { ...def, map: def.map.map(r => r.replace(/[AB]/g, ".")), starts: [`${a} ${b}`, ...more] };
+}
+const SOLO: LevelDef[] = [...DESTINATION, ...SEQUENCE, ...WAVES];
+const picked = (m: "destination" | "sequence" | "waves"): LevelDef[] =>
+  (PICKED[m] || []).map(p => fromLevel(SOLO.find(l => l.id === p.id)!, p.starts));
+
+/** every room, mode by mode in the modes' order */
 const GENERATED: LevelDef[] = [...COLLECT_ROOMS, ...SURVIVAL_ROOMS];
-export const ROOMS: LevelDef[] = HANDMADE.flatMap(first => [first, ...GENERATED.filter(r => r.mode === first.mode)]);
+const made = (m: Mode) => { const first = HANDMADE.find(r => r.mode === m)!; return [first, ...GENERATED.filter(r => r.mode === m)]; };
+/** every room carries a proof that it can be won alone: its level's, or one from rooms-proofs.ts */
+export const ROOMS: LevelDef[] = [...picked("destination"), ...made("collect"), ...picked("sequence"), ...made("survival"), ...picked("waves")]
+  .map(r => r.proof || !PROOFS[r.id] ? r : { ...r, proof: PROOFS[r.id] });
 
 export function roomById(id: string): LevelDef | undefined { return ROOMS.find(r => r.id === id); }
 export function roomsOf(mode: Mode): LevelDef[] { return ROOMS.filter(r => r.mode === mode); }
+/** room 10 of each mode is its boss: made for quick hands */
+export function isBoss(def: LevelDef): boolean { const list = roomsOf(def.mode); return list.length === 10 && list[9].id === def.id; }
 
 /** a room as played by this many players: its `more` lights added to the map */
 export function forPlayers(def: LevelDef, players: number): LevelDef {

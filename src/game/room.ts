@@ -5,7 +5,8 @@ import { doorIsOpen, doorUnder, newPlates, stepOnFinds } from "./doors";
 
 // ---------------------------------------------------------------------------
 // ROOM — the co-op rules, as pure functions next to rules.ts. Like a Grid room at Activate:
-// 2-4 players on one floor, working together. Each player steers their own pair of boots with
+// 1-4 players on one floor, working together (a group of one plays a room with the solo rules,
+// in session.ts; these are for a group). Each player steers their own pair of boots with
 // the same movement as solo; pairs never block each other, they just overlap.
 //
 //   - the lights are shared: whoever touches one picks it up for the team
@@ -14,6 +15,10 @@ import { doorIsOpen, doorUnder, newPlates, stepOnFinds } from "./doors";
 //     dies loses one, waits RESPAWN_TICKS and comes back at its start, once nothing will hit
 //     the start for SPAWN_SAFE ticks. When the pool is empty, the run is lost
 //   - an optional time limit (lv.limit, in beats): the clock running out loses too
+//   - each mode's goal for a team: Collect, every light; Survival, the clock; Destination, every
+//     pair home (a pair with a boot on the goal is home: it leaves the floor and is safe);
+//     Sequence, the lights in one shared order (touching a wrong one is a fall); Waves, `need`
+//     lights between them
 //
 // A dungeon room (doors.ts) works the same for a team: the objective opens the doors, and the
 // first pair through an open door takes the whole team with it (the match moves everyone on).
@@ -42,7 +47,9 @@ export interface Pair {
   backAt: number;
   /** where and how it last died, for the death effect */
   diedAt: [Vec, Vec] | null;
-  cause: "" | "sentry" | "sweep";
+  cause: "" | "sentry" | "sweep" | "order";
+  /** Destination: this pair reached the goal; it is off the floor, safe, and presses nothing */
+  home: boolean;
   deaths: number;
   /** lights this pair picked up */
   got: number;
@@ -81,7 +88,7 @@ export function newRoom(lv: Level, players: number, opts: { starts?: [Vec, Vec][
   const pairs: Pair[] = starts.slice(0, players).map(s => ({
     boots: [{ ...s[0] }, { ...s[1] }], start: s,
     lastMoveTick: -1, moves: 0, last: null,
-    alive: true, backAt: 0, diedAt: null, cause: "", deaths: 0, got: 0,
+    alive: true, backAt: 0, diedAt: null, cause: "", deaths: 0, got: 0, home: false,
   }));
   const room: Room = {
     lv, tick: 0, pairs, taken: lv.items.map(() => false), got: 0, nextOrder: 1,
@@ -97,7 +104,7 @@ export function teamLives(lv: Level, players: number): number { return Math.ceil
 
 export function canPressPair(room: Room, i: number): boolean {
   const p = room.pairs[i];
-  return room.status === "play" && p.alive && p.lastMoveTick !== room.tick;
+  return room.status === "play" && p.alive && !p.home && p.lastMoveTick !== room.tick;
 }
 
 /** a player presses one of their boots. false if not allowed this tick */
@@ -116,7 +123,7 @@ export function advanceRoom(room: Room): void {
   if (room.status !== "play") return;
   room.tick++;
   for (const p of room.pairs) {
-    if (p.alive || room.tick < p.backAt) continue;
+    if (p.alive || p.home || room.tick < p.backAt) continue;
     // back at the start, unless a hazard is on it or about to be: then wait a tick more
     if (!startSafe(room, p)) { p.backAt = room.tick + 1; continue; }
     p.boots = [{ ...p.start[0] }, { ...p.start[1] }];
@@ -135,28 +142,37 @@ function startSafe(room: Room, p: Pair): boolean {
 export function resolveRoom(room: Room): void {
   if (room.status !== "play") return;
   const lv = room.lv, b = beatOf(lv, room.tick);
+  const fall = (p: Pair, why: Pair["cause"]) => {
+    p.alive = false; p.cause = why; p.deaths++;
+    p.diedAt = [{ ...p.boots[0] }, { ...p.boots[1] }];
+    p.backAt = room.tick + RESPAWN_TICKS;
+    room.lives--;
+  };
   for (const p of room.pairs) {
-    if (!p.alive) continue;
+    if (!p.alive || p.home) continue;
     for (const boot of p.boots) {
       const why = lethalAt(lv, boot.x, boot.y, room.tick);
-      if (!why) continue;
-      p.alive = false; p.cause = why; p.deaths++;
-      p.diedAt = [{ ...p.boots[0] }, { ...p.boots[1] }];
-      p.backAt = room.tick + RESPAWN_TICKS;
-      room.lives--;
-      break;
+      if (why) { fall(p, why); break; }
     }
   }
   if (room.lives <= 0) { room.status = "lost"; room.why = "lives"; return; }
   for (const p of room.pairs) {
-    if (!p.alive) continue;
-    for (const boot of p.boots) {
+    if (!p.alive || p.home) continue;
+    pick: for (const boot of p.boots) {
       for (const i of lv.itemsAt.get(boot.y * lv.w + boot.x) || []) {
-        if (room.taken[i] || !itemLive(lv.items[i], b)) continue;
+        const it = lv.items[i];
+        if (room.taken[i] || !itemLive(it, b)) continue;
+        // Sequence: one order for the whole team; a light out of turn is a fall
+        if (it.order && it.order !== room.nextOrder) { fall(p, "order"); break pick; }
         room.taken[i] = true; room.got++; p.got++;
+        if (it.order) room.nextOrder++;
       }
     }
   }
+  if (room.lives <= 0) { room.status = "lost"; room.why = "lives"; return; }
+  // Destination: a pair with a boot on the goal is home
+  if (lv.goal && !lv.doors.length) for (const p of room.pairs)
+    if (p.alive && !p.home && p.boots.some(q => q.x === lv.goal!.x && q.y === lv.goal!.y)) { p.home = true; p.last = null; }
   if (lv.doors.length) {
     // a dungeon room: finds under every pair, and the first pair on an open door takes the team out
     const boots = room.pairs.filter(p => p.alive).flatMap(p => p.boots);
@@ -186,11 +202,12 @@ export function roomDoorOpen(room: Room, i: number): boolean { return doorIsOpen
 function won(room: Room): boolean {
   const lv = room.lv;
   switch (lv.def.mode) {
-    case "collect": return room.got === lv.items.length;
+    case "collect": case "sequence": return room.got === lv.items.length;
     // the team survives the clock: any lives left when it runs out is a win
     case "survival": return beatOf(lv, room.tick) >= lv.survive;
-    // the other modes get their co-op rules when they get rooms
-    default: return false;
+    // every pair home
+    case "destination": return room.pairs.every(p => p.home);
+    case "waves": return room.got >= lv.need;
   }
 }
 

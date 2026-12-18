@@ -489,6 +489,12 @@ function drawRoom(){
   for (const i of order) {
     const p = r.pairs[i], color = PLAYER_COLORS[i], skin = skinOfPlayer(i === M.you ? 0 : i === 0 ? Math.max(0, M.you) : i);
     const head = roomHeads[i] = roomHeads[i] || [-Math.PI / 2, -Math.PI / 2];
+    if (p.alive && p.home) {          // Destination: home, off the floor: a faint pair on the goal
+      ctx.globalAlpha = 0.35;
+      drawPair(lv, p.boots, null, head, (_who, lifted) => playerStyle(color, lifted, skin));
+      ctx.globalAlpha = 1;
+      continue;
+    }
     if (p.alive) {
       if (i === M.you && r.status === "play" && M.phase !== "count") drawNext(lv, p.boots, color);
       const k = (M.now - M.spawnAt[i]) / 0.45;      // a ring as it lands back on its start

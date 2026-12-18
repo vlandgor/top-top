@@ -50,7 +50,7 @@ const HORIZON = 40;
 const CLAIMED = 40, CLOSER = 16;
 
 interface Node { a: Vec; b: Vec; since: number; parent: Node | null; act: Action; presses: number }
-interface Plan { tick0: number; acts: Action[]; states: Node[]; target: number; i: number }
+interface Plan { tick0: number; acts: Action[]; states: Node[]; target: number; i: number; order?: number }
 
 /** a small seeded random generator (mulberry32) */
 export function rng(seed: number): () => number {
@@ -71,7 +71,7 @@ const same = (p: Vec, q: Vec) => p.x === q.x && p.y === q.y;
 /** a job in a dungeon room: tiles to reach (any of them), and whether to stay once on one */
 interface Job { id: number; tiles: Vec[]; hold: boolean }
 /** job ids, kept as the plan's target: a changed job means a new plan */
-const KEY = -10, PLATE = -20, THROUGH = -30, DEST = -40, FOLLOW = -50;
+const KEY = -10, PLATE = -20, THROUGH = -30, DEST = -40, FOLLOW = -50, GOAL = -60;
 const on = (p: { boots: Vec[] }, q: Vec) => p.boots.some(b => same(b, q));
 
 export class Bot {
@@ -88,8 +88,10 @@ export class Bot {
   /** this tick's action. `team` is every bot in the room, for their claims */
   act(room: Room, team: readonly (Bot | null)[]): Action {
     const p = room.pairs[this.me];
-    if (room.status !== "play" || !p.alive) { this.plan = null; this.target = -1; return 0; }
-    const job = room.lv.doors.length && roomMet(room) ? this.job(room, team) : null;
+    if (room.status !== "play" || !p.alive || p.home) { this.plan = null; this.target = -1; return 0; }
+    // Destination outside the dungeon: the goal is the job (every pair has to get home)
+    const goal = !room.lv.doors.length && room.lv.goal ? { id: GOAL, tiles: [room.lv.goal], hold: false } : null;
+    const job = goal ?? (room.lv.doors.length && roomMet(room) ? this.job(room, team) : null);
     if (job) { if (!this.valid(room) || this.plan?.target !== job.id) this.seek(room, job); }
     else if (!this.valid(room)) this.think(room, team);
     const pl = this.plan;
@@ -104,6 +106,7 @@ export class Bot {
     const pl = this.plan, p = room.pairs[this.me];
     if (!pl || pl.i >= pl.acts.length || pl.tick0 + pl.i !== room.tick) return false;
     if (pl.target >= 0 && room.taken[pl.target]) return false;
+    if (pl.order !== undefined && pl.order !== room.nextOrder) return false;
     const st = pl.states[pl.i];
     return same(st.a, p.boots[0]) && same(st.b, p.boots[1]);
   }
@@ -119,7 +122,10 @@ export class Bot {
     let layer: Node[] = [root];
     /** the deepest layer anything was still alive in, for when nothing lives to the horizon */
     let lastAlive: Node[] = [root];
-    const deadly = (q: Vec, tick: number) => !!lethalAt(lv, q.x, q.y, tick);
+    // Sequence: a light out of turn is a fall, so it counts as deadly; only the next one is a goal
+    const wrong = (q: Vec, beat: number) => (lv.itemsAt.get(q.y * lv.w + q.x) || []).some(i =>
+      lv.items[i].order && lv.items[i].order !== room.nextOrder && !room.taken[i] && itemLive(lv.items[i], beat));
+    const deadly = (q: Vec, tick: number) => !!lethalAt(lv, q.x, q.y, tick) || (lv.ordered > 0 && wrong(q, beatOf(lv, tick)));
     for (let t = 0; t < HORIZON && layer.length; t++) {
       const next = new Map<string, Node>();
       const tick = T + t, beat = beatOf(lv, tick);
@@ -136,7 +142,7 @@ export class Bot {
           if (deadly(a, tick + 1) || deadly(b, tick + 1)) continue;
           const node: Node = { a, b, since: act ? 1 : Math.min(pace, n.since + 1), parent: n, act, presses: n.presses + (act ? 1 : 0) };
           for (const q of [a, b]) for (const i of lv.itemsAt.get(q.y * lv.w + q.x) || [])
-            if (!room.taken[i] && !first.has(i) && itemLive(lv.items[i], beat)) first.set(i, { node, t });
+            if (!room.taken[i] && !first.has(i) && itemLive(lv.items[i], beat) && (!lv.items[i].order || lv.items[i].order === room.nextOrder)) first.set(i, { node, t });
           const k = `${a.x},${a.y},${b.x},${b.y},${node.since}`;
           const old = next.get(k);
           if (!old || node.presses < old.presses) next.set(k, node);   // same place, fewer presses wins
@@ -163,7 +169,7 @@ export class Bot {
     // open light (an unclaimed one if there is any), followed for a few steps
     let end: Node | null = best?.node ?? null;
     if (!end && layer.length) {
-      const open = lv.items.map((_, i) => i).filter(i => !room.taken[i] && itemLive(lv.items[i], beatOf(lv, T)));
+      const open = lv.items.map((_, i) => i).filter(i => !room.taken[i] && itemLive(lv.items[i], beatOf(lv, T)) && (!lv.items[i].order || lv.items[i].order === room.nextOrder));
       const free = open.filter(i => !team.some(o => o && o !== this && o.target === i));
       const goals = (free.length ? free : open).map(i => lv.items[i]);
       const dist = (n: Node) => Math.min(...goals.map(g => Math.min(cheb(n.a, g), cheb(n.b, g))));
@@ -182,7 +188,7 @@ export class Bot {
     path.reverse();
     const acts = path.map(n => n.act), states = [root, ...path.slice(0, -1)];
     if (!best) acts.length = Math.min(acts.length, pace * 3);
-    this.plan = { tick0: T, acts, states, target: best ? best.item : -1, i: 0 };
+    this.plan = { tick0: T, acts, states, target: best ? best.item : -1, i: 0, order: lv.ordered ? room.nextOrder : undefined };
     this.target = best ? best.item : -1;
   }
 

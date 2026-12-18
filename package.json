@@ -13,6 +13,8 @@
     "gen-levels": "vite-node tools/gen-levels.ts",
     "lab": "node tools/lab/build.mjs",
     "gen-rooms": "vite-node tools/gen-rooms.ts",
+    "pick-rooms": "vite-node tools/pick-rooms.ts",
+    "prove-rooms": "vite-node tools/prove-rooms.ts",
     "reprove": "vite-node tools/reprove.ts",
     "hard-level": "vite-node tools/hard-level.ts",
     "sync": "npm run build && cap sync",

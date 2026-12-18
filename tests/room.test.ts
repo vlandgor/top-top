@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 afterEach(() => new Promise<void>(r => setTimeout(r, 0)));
 import type { LevelDef } from "../src/core/types";
 import { parseLevel } from "../src/levels/parse";
-import { forPlayers, ROOMS } from "../src/levels/rooms";
+import { forPlayers, isBoss, ROOMS } from "../src/levels/rooms";
 import { advanceRoom, newRoom, pressPair, RESPAWN_TICKS } from "../src/game/room";
 import { Bot, botsAct, SKILLS, type SkillId } from "../src/game/bot";
 
@@ -72,6 +72,38 @@ describe("co-op rules", () => {
     expect([r.status, r.why]).toEqual(["lost", "lives"]);
   });
 
+  it("Destination: a pair on the goal is home and safe; every pair home wins", () => {
+    // pair 0's right boot swings counterclockwise onto the goal at 1,0
+    const lv = room([".G...", ".....", "....."], ["0,1 1,1", "3,1 4,1"], { mode: "destination" });
+    const r = newRoom(lv, 2);
+    pressPair(r, 0, 1);
+    expect(r.pairs[0].home).toBe(true);
+    expect(r.status).toBe("play");                  // pair 1 still has to get there
+    expect(pressPair(r, 0, 0)).toBe(false);         // home: no more presses
+    r.pairs[1].boots = [{ x: 1, y: 1 }, { x: 2, y: 1 }];
+    advanceRoom(r);
+    pressPair(r, 1, 0);                             // left boot, clockwise from west of B: 1,0
+    expect(r.status).toBe("won");
+  });
+
+  it("Sequence: one order for the team; a light out of turn costs a life", () => {
+    const lv = room([".2...", ".....", ".1..."], ["0,1 1,1", "3,1 4,1"], { mode: "sequence", lives: 3 });
+    const r = newRoom(lv, 2);
+    pressPair(r, 0, 1);                             // onto 2 first: a fall
+    expect(r.pairs[0].alive).toBe(false);
+    expect([r.lives, r.got, r.taken[0] || r.taken[1]]).toEqual([2, 0, false]);
+  });
+
+  it("Waves: the team needs `need` lights between them", () => {
+    const c = room([".o..o", ".....", "....."], ["0,1 1,1", "3,1 4,1"]);
+    const lv = { ...c, def: { ...c.def, mode: "waves" as const }, need: 2 };
+    const r = newRoom(lv, 2);
+    pressPair(r, 0, 1);                             // pair 0 onto 1,0
+    expect([r.got, r.status]).toEqual([1, "play"]);
+    pressPair(r, 1, 1);                             // pair 1 onto 4,0
+    expect([r.got, r.status]).toEqual([2, "won"]);
+  });
+
   it("the run is lost when the clock runs out", () => {
     const lv = room([".....", ".....", "....o"], ["0,1 1,1", "3,1 4,1"], { limit: 2, beat: 4 });
     const r = newRoom(lv, 2);
@@ -89,12 +121,13 @@ describe("room levels for more players", () => {
   });
 });
 
-// A room has no proof: it is proven by bot teams clearing it, at every player count and skill.
-// Normal and Hard teams must win every run; Easy bots are meant to be a liability, so an Easy
-// team only has to win at least half of its runs.
+// A room's proof (levels.test.ts) shows it can be won alone; for a group it is proven by bot
+// teams clearing it, at every group size and skill. Normal and Hard teams must win every run;
+// Easy bots are meant to be a liability, so an Easy team only has to win at least half of its
+// runs. A boss room (room 10) only has to be cleared by Hard teams: it is made for quick hands.
 describe("rooms can be cleared by bot teams", () => {
   for (const def of ROOMS) {
-    for (const skill of ["hard", "normal", "easy"] as SkillId[]) {
+    for (const skill of (isBoss(def) ? ["hard"] : ["hard", "normal", "easy"]) as SkillId[]) {
       for (let n = 2; n <= (def.starts?.length || 0); n++) {
         it(`${def.id} "${def.name}": ${n} ${skill} bots`, () => {
           const lv = parseLevel(forPlayers(def, n));
@@ -103,7 +136,7 @@ describe("rooms can be cleared by bot teams", () => {
           for (let seed = 1; seed <= 4; seed++) {
             const r = newRoom(lv, n);
             const bots = r.pairs.map((_, i) => new Bot(i, SKILLS[skill], seed * 100 + i));
-            while (r.status === "play") { botsAct(r, bots); advanceRoom(r); }
+            while (r.status === "play" && r.tick < 8 * 240) { botsAct(r, bots); advanceRoom(r); }
             if (r.status === "won") wins++;
             else if (skill !== "easy") expect(r.status, `seed ${seed}: ${r.why}, ${r.got}/${lv.items.length} lights`).toBe("won");
             runs.push(`${r.status === "won" ? "" : "LOST "}` + `${(r.tick / 8).toFixed(1)}s/${r.pairs.reduce((s, p) => s + p.deaths, 0)}fell`);
