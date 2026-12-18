@@ -5,7 +5,6 @@ import { roomsOf } from "../src/levels/rooms";
 import { canAfford, coins, earn, ownsMode, spend, unlockMode } from "../src/storage/wallet";
 import { resetSave, save } from "../src/storage/save";
 import type { LevelDef } from "../src/core/types";
-import { levelsOf } from "../src/levels/levels";
 import { decodeProof } from "../src/game/solver";
 import { enterLevel, input, leaveLevel, restart, rewardNow, S, TICK_MS, update } from "../src/game/session";
 
@@ -65,7 +64,8 @@ describe("solo levels", () => {
     }
     expect(S.run!.status).toBe("won");
   };
-  const [l1, l2] = levelsOf("destination");
+  // the rooms of a mode: a room alone pays by its number in the mode
+  const [l1, l2] = roomsOf("destination");
 
   it("are free to play and retry, and pay their first clear once", () => {
     resetSave(); leaveLevel();
@@ -102,7 +102,7 @@ describe("paid modes", () => {
   });
   it("can't be entered until unlocked, and stay unlocked through Reset progress", () => {
     resetSave(); delete save.owned; leaveLevel();
-    const [r1] = levelsOf("survival");
+    const [r1] = roomsOf("survival");
     expect(enterLevel(r1)).toBe(false);
     expect(unlockMode("survival")).toBe(true);          // the dev / test build unlocks for free
     expect(enterLevel(r1)).toBe(true);

@@ -1,39 +1,37 @@
 import type { LevelDef, Mode, Run } from "../core/types";
 import { sfx } from "../audio/audio";
-import { MODES, levelById, levelsOf } from "../levels/levels";
-import { parseLevel } from "../levels/parse";
+import { MODES } from "../levels/levels";
 import { roomsOf } from "../levels/rooms";
-import { endlessOpen, endlessToday, enterLevel, isDone, isEndless, isOpen, leaveLevel, nextLevel, pause, restart, resume, rewardNow, S, startEndlessRun, startWing, TICK_MS, type WingNote } from "../game/session";
+import { endlessOpen, endlessToday, enterLevel, isCleared, isEndless, leaveLevel, nextLevel, pause, restart, resume, S, startEndlessRun, startWing, TICK_MS, type WingNote } from "../game/session";
 import { gemsIn, roomOf, type WingDef, type WingState } from "../game/wing";
 import { E, msToTomorrow } from "../game/endless";
-import { newRun, objectiveMet, progress } from "../game/rules";
+import { objectiveMet, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
 import { drawPreview, drawSeat, drawSkinThumb, drawWingMap } from "../render/draw";
 import { WINGS } from "../levels/wings";
 import { mySkin } from "../render/skins";
 import { ACCENT, C, GOLD, SAFE } from "../render/theme";
-import { leaveMatch, M, pauseMatch, resumeMatch, roomFeeNow, roomRewardNow, clearedBefore } from "../game/match";
+import { leaveMatch, M, pauseMatch, resumeMatch } from "../game/match";
 import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { enterFriends, initFriendsTab, inviteFriend, leaveFriends, menuFriends } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { drawSandbox, initSandbox } from "./sandbox";
-import { levelHint, levelName, listOf, num, t, tn, type Key } from "../i18n";
-import { canUnlock, coins, ownsMode, unlockMode } from "../storage/wallet";
+import { levelHint, levelName, num, t, type Key } from "../i18n";
+import { canUnlock, coins, ownsMode } from "../storage/wallet";
 import { fitHud, fitText, initFit } from "./fit";
 import { onFriends } from "../net/friends";
 import { onAccount } from "../net/account";
 
 const COIN = `<i class="coin"></i>`;
-/** a price after a button's label; nothing when it's free */
-const feeTag = (fee: number) => fee > 0 ? `<span class="fee">${COIN}${num(fee)}</span>` : "";
 let enTimer = 0;
 /** time until the next daily Endless run: "5h 12m", or "12m" in the last hour */
 function untilTomorrow(): string {
   const mins = Math.max(1, Math.ceil(msToTomorrow() / 60000)), h = Math.floor(mins / 60), m = mins % 60;
   return h ? t("dur.hm", { h, m }) : t("dur.m", { m });
 }
-import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, menuSeats, startRoom, syncRoomHud, teamChip, teamShort, teamSize, withPeople } from "./room";
+import { againRoom, isGuestInRoom, initRoom, roomLevels, menuSeats, syncRoomHud, teamSize } from "./room";
+import { drawRooms, goRooms, initRooms, leaveRoomsPane, nextRoom, roomsBack, roomsOn } from "./rooms";
 import { drawDungeon, dungeonOn, goDungeon, leaveDungeonPane } from "./dungeon";
 
 // ---------------------------------------------------------------------------
@@ -51,9 +49,7 @@ import { drawDungeon, dungeonOn, goDungeon, leaveDungeonPane } from "./dungeon";
 export function $<T extends HTMLElement = HTMLElement>(id: string): T { return document.getElementById(id) as T; }
 
 /** the screens that keep the main menu's tab rail on their left */
-const RAILED = ["sMenu", "sModes", "sLevels", "sRoom", "sHow"];
-/** ... of them, those reached from the Play tab */
-const PLAY_SCREENS = ["sModes", "sLevels", "sRoom"];
+const RAILED = ["sMenu", "sHow"];
 const markTab = (which: string) =>
   document.querySelectorAll<HTMLElement>("#rail .tab").forEach(b => b.classList.toggle("sel", b.dataset.tab === which));
 
@@ -63,7 +59,6 @@ export function show(id: string | null){
   $("ui").classList.toggle("on", !!id);
   // the tab rail: on the main menu and the screens reached from it, where Play stays lit
   $("ui").classList.toggle("railed", !!id && RAILED.includes(id));
-  if (id && PLAY_SCREENS.includes(id)) markTab("play");
   const inLevel = !id || id === "sPause" || id === "sWin";
   $("bLeft").classList.toggle("off", !inLevel);
   $("bRight").classList.toggle("off", !inLevel);
@@ -74,29 +69,6 @@ export function screenOn(id: string): boolean { return $(id).classList.contains(
 
 export function setAccent(c: string){ document.documentElement.style.setProperty("--accent", c); }
 const fmtTime = (ticks: number) => t("secs", { n: (ticks * TICK_MS / 1000).toFixed(1) });
-
-// ---- solo or co-op: what the shared screens show -------------------------------------------
-/** whether the modes / levels screens are showing co-op rooms */
-let coop = false;
-const levelsFor = (m: Mode): LevelDef[] => coop ? roomsOf(m) : levelsOf(m);
-/** cleared: solo, ever; co-op, by a team of the lobby's current size */
-const done = (d: LevelDef): boolean => coop ? roomBest(d) !== undefined : isDone(d.id);
-/** a paid mode stays shut until it is unlocked; then solo levels open one by one, every room at once */
-const open = (d: LevelDef): boolean => ownsMode(d.mode) && (coop || isOpen(d));
-/** co-op has its own mode only among the modes that have rooms */
-const playable = (m: Mode): boolean => levelsFor(m).length > 0;
-
-/** the mode chosen on the modes screen, solo and co-op; remembered between visits */
-let soloMode: Mode = save.lastMode && MODES.some(m => m.id === save.lastMode) ? save.lastMode : "destination";
-let coopMode: Mode = roomsOf(soloMode).length ? soloMode : (MODES.find(m => roomsOf(m.id).length)?.id ?? "collect");
-const curMode = () => coop ? coopMode : soloMode;
-
-function setTeamChips(){
-  for (const id of ["modesTeam", "lvTeam"]) {
-    $(id).classList.toggle("on", coop);
-    $(id).innerHTML = coop ? teamChip() : "";
-  }
-}
 
 // ---- the main menu ----------------------------------------------------------------------------
 /** the main menu's tabs that are built so far, each a pane under the shared top line */
@@ -109,6 +81,7 @@ export function goMenu(which: Tab = "play"){
   S.screen = "menu"; S.run = null; leaveLevel(); leaveMatch(); setAccent(SAFE);
   tab = which;
   leaveDungeonPane();
+  leaveRoomsPane();
   leaveFriends();
   for (const k of Object.keys(TABS) as Tab[]) $(TABS[k].pane).classList.toggle("on", k === which);
   markTab(which);
@@ -159,12 +132,13 @@ function dungeonLine(w: WingDef): string {
   return t("dg.fresh", { m: w.rooms.length });
 }
 
-/** the solo level to carry on with: the next one in the mode you were in, else in the first mode with one */
+/** the mode you were last in (the Play tab's Rooms panel picks it out) */
+const lastMode = (): Mode => save.lastMode && MODES.some(m => m.id === save.lastMode) ? save.lastMode : "destination";
+/** the room to carry on with: the next one in the mode you were in, else in the first mode with one */
 function continueAt(): { mode: Mode; def: LevelDef | null } {
-  const next = (m: Mode) => ownsMode(m) ? levelsOf(m).find(d => !isDone(d.id) && isOpen(d)) ?? null : null;
-  if (next(soloMode)) return { mode: soloMode, def: next(soloMode) };
-  const m = MODES.find(x => next(x.id));
-  return m ? { mode: m.id, def: next(m.id) } : { mode: soloMode, def: null };
+  if (nextRoom(lastMode())) return { mode: lastMode(), def: nextRoom(lastMode()) };
+  const m = MODES.find(x => nextRoom(x.id));
+  return m ? { mode: m.id, def: nextRoom(m.id) } : { mode: lastMode(), def: null };
 }
 
 /** today's run, on the pill under the middle */
@@ -188,25 +162,25 @@ function renderMenuFriends(){
 }
 
 function renderMenu(){
-  // solo: the modes, the one you're up to in its colour with its next level
+  // the rooms: the modes, the one you're up to in its colour with its next room
   let all = 0, cleared = 0;
   const box = $("soloModes"); box.innerHTML = "";
   for (const m of MODES) {
-    const lvls = levelsOf(m.id), c = lvls.filter(d => isDone(d.id)).length;
-    all += lvls.length; cleared += c;
-    const cur = m.id === soloMode, next = lvls.findIndex(d => !isDone(d.id) && isOpen(d)), owned = ownsMode(m.id);
+    const list = roomsOf(m.id), c = list.filter(d => isCleared(d.id)).length;
+    all += list.length; cleared += c;
+    const cur = m.id === lastMode(), next = nextRoom(m.id), owned = ownsMode(m.id);
     const b = document.createElement("button");
     b.className = "smode" + (cur && owned ? " next" : "") + (owned ? "" : " locked");
     b.style.setProperty("--c", ACCENT[m.id]);
-    b.innerHTML = `<i></i><b>${m.name}</b><small>${!owned ? LOCK : cur && next >= 0 ? `${t("menu.lv", { n: next + 1 })} ›` : `${c} / ${lvls.length}`}</small>`;
-    b.onclick = () => { sfx("click"); soloMode = m.id; save.lastMode = m.id; writeSave(); goLevels(m.id, false); };
+    b.innerHTML = `<i></i><b>${m.name}</b><small>${!owned ? LOCK : cur && next ? `${t("lv.room", { n: list.indexOf(next) + 1 })} ›` : `${c} / ${list.length}`}</small>`;
+    b.onclick = () => { sfx("click"); save.lastMode = m.id; writeSave(); goRooms(m.id); };
     box.appendChild(b);
   }
   $("meCleared").textContent = `${cleared}/${all}`;
   $("roomsCount").textContent = `${cleared} / ${all}`;
-  // the button: your next level, in the mode you're up to
+  // the button: your next room, in the mode you're up to
   const at = continueAt(), info = MODES.find(x => x.id === at.mode)!;
-  $("ctBtn").textContent = at.def ? t("lv.level", { n: levelsOf(at.mode).indexOf(at.def) + 1 }) : t("menu.replay");
+  $("ctBtn").textContent = at.def ? t("lv.room", { n: roomsOf(at.mode).indexOf(at.def) + 1 }) : t("menu.replay");
   $("bContinue").style.setProperty("--c", ACCENT[at.mode]);
   $("bContinue").setAttribute("aria-label", `${info.name} · ${$("ctBtn").textContent}`);
   // the middle and today's run
@@ -225,7 +199,7 @@ function renderMenu(){
     cv.style.setProperty("--c", st ? st.color : "");
   });
   $("teamCount").textContent = `${n} / 4`;
-  $("menuTeam").textContent = n === 1 ? t("menu.justYou") : tn("menu.withBots", n - 1);
+  $("menuTeam").textContent = n === 1 ? t("menu.justYou") : t("menu.withFriends", { n: n - 1 });
   $("coopSub").textContent = t("menu.chooseGame", { a: n, b: 4 });
   renderMenuFriends();
 }
@@ -243,6 +217,7 @@ function drawMenu(){
   if (tab === "friends") return;
   const now = performance.now() / 1000;
   if (dungeonOn()) { drawDungeon(now); return; }
+  if (roomsOn()) { drawRooms(now); return; }
   // the featured item draws above its name and button
   const st = fitCanvas("menuStage"), f = featured();
   if (st && f) {
@@ -256,83 +231,6 @@ function drawMenu(){
     if (s) drawSeat(f.c, f.w, f.h, s.color, s.player, now);
     else { f.c.clearRect(0, 0, f.w, f.h); f.c.fillStyle = C.dim; f.c.font = `600 ${Math.round(f.h * 0.42)}px ui-sans-serif,system-ui`; f.c.textAlign = "center"; f.c.textBaseline = "middle"; f.c.fillText("+", f.w / 2, f.h / 2 + 1); }
   });
-}
-
-// ---- game modes ---------------------------------------------------------------------------
-/** the game modes screen; `c` switches it to solo or co-op, left out it stays as it was */
-export function goModes(c: boolean = coop){
-  coop = c;
-  S.screen = "menu"; S.run = null; leaveLevel();
-  setTeamChips();
-  buildModeList(); selectMode(curMode());
-  show("sModes");
-}
-
-function modeStats(m: Mode){
-  const lvls = levelsFor(m);
-  const cleared = lvls.filter(done);
-  const ticks = (d: LevelDef) => coop ? roomBest(d)! : save.done![d.id].ticks;
-  return {
-    cleared: cleared.length, total: lvls.length,
-    attempts: lvls.reduce((n, l) => n + (save.attempts?.[l.id] || 0), 0),
-    // the sum of best times, once every level of the mode is cleared
-    best: lvls.length && cleared.length === lvls.length ? cleared.reduce((n, l) => n + ticks(l), 0) : null,
-  };
-}
-
-function buildModeList(){
-  const list = $("modeList"); list.innerHTML = "";
-  for (const m of MODES) {
-    const st = modeStats(m.id);
-    const b = document.createElement("button");
-    b.className = "mbtn"; b.dataset.mode = m.id;
-    b.style.setProperty("--c", ACCENT[m.id]);
-    const tag = coop && !playable(m.id) ? `<em>${t("soon")}</em>` : !ownsMode(m.id) ? `<em class="lock" title="${t("lock.paid")}">${LOCK}</em>` : !coop && m.wip ? `<em>${t("new")}</em>` : "";
-    b.innerHTML = `<i></i><b>${m.name}</b>${tag}<small>${st.total ? `${st.cleared}/${st.total}` : ""}</small>`;
-    b.onclick = () => { sfx("click"); selectMode(m.id); };
-    list.appendChild(b);
-  }
-}
-
-// the preview: the mode's sample level with its hazards running
-let preview: { run: Run; t0: number } | null = null;
-
-function selectMode(m: Mode){
-  if (coop) coopMode = m; else { soloMode = m; save.lastMode = m; writeSave(); }
-  const info = MODES.find(x => x.id === m)!, st = modeStats(m);
-  setAccent(ACCENT[m]);
-  $("modeInfo").style.setProperty("--c", ACCENT[m]);
-  document.querySelectorAll<HTMLElement>(".mbtn").forEach(b => b.classList.toggle("sel", b.dataset.mode === m));
-  $("miTag").textContent = coop
-    ? (st.total ? tn("modes.coopRooms", st.total) : t("modes.coopSoon"))
-    : info.wip ? t("modes.inProgress") : t("modes.levels", { n: st.total });
-  $("miName").textContent = info.name;
-  $("miAbout").textContent = coop ? info.coop.about : info.about;
-  $("miChips").innerHTML = features(m).map(f => `<span>${f}</span>`).join("");
-  $("miCleared").textContent = st.total ? `${st.cleared}/${st.total}` : "–";
-  // co-op keeps no attempts; the second stat is the team instead
-  $("miAttempts").textContent = coop ? String(teamSize()) : String(st.attempts);
-  $("miAttemptsL").textContent = coop ? t("players") : t("attempts");
-  $("miBest").textContent = st.best === null ? "–" : fmtTime(st.best);
-  const btn = $<HTMLButtonElement>("bModeSelect");
-  btn.disabled = coop && !playable(m);
-  btn.textContent = btn.disabled ? t("modes.comingSoon") : t("modes.select");
-  // the mode's first room in co-op; the solo sample level otherwise, and for modes without rooms
-  const def = (coop && levelsFor(m)[0]) || levelById(info.preview);
-  preview = def ? { run: newRun(parseLevel(def)), t0: performance.now() / 1000 } : null;
-}
-
-/** what you'll meet in a mode's levels, read from the levels themselves */
-function features(m: Mode): string[] {
-  const lv = levelsFor(m).length ? levelsFor(m) : levelsOf(m), out: string[] = [];
-  if (lv.some(l => l.sentries?.length)) out.push(t("feat.sentries"));
-  const dirs = new Set(lv.flatMap(l => (l.sweeps || []).map(s => s.dir)));
-  if (dirs.has("diag") || dirs.has("antidiag")) out.push(t("feat.waterfalls"));
-  if (dirs.has("all")) out.push(t("feat.pulses"));
-  if (dirs.has("down") || dirs.has("up") || dirs.has("left") || dirs.has("right")) out.push(t("feat.waves"));
-  if (m === "survival" || m === "waves" || coop) out.push(t("feat.timer"));
-  if (coop) out.push(t("feat.sharedLives"));
-  return out;
 }
 
 /** a canvas sized to its CSS box, sharp on high-density screens; null while it has no size */
@@ -355,146 +253,15 @@ export function previewInto(id: string, p: { run: Run; t0: number }){
   if (f) drawPreview(f.c, f.w, f.h, p.run, performance.now() / 1000 - p.t0, TICK_MS);
 }
 
-/** every frame: the main menu, the live preview on the modes screen, and the lobby's floor */
+/** every frame: the main menu (with the Rooms pane's previews), How to play and the sandbox */
 export function drawPreviews(){
   drawMenu();
   drawHowTo();
   drawSandbox();
-  if (preview && screenOn("sModes")) previewInto("modePreview", preview);
-  drawLobby();
 }
 
-// ---- levels of one mode: tiles on the left, the selected level and Play on the right --------
 /** a thin padlock drawn in the text colour, to match the neon UI (an emoji lock is yellow) */
 const LOCK = `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`;
-
-/** the level selected in each mode, solo and co-op, so coming back shows the same one */
-const chosenSolo: Partial<Record<Mode, string>> = {}, chosenCoop: Partial<Record<Mode, string>> = {};
-const chosen = () => coop ? chosenCoop : chosenSolo;
-
-/** the levels of a mode; `c` switches to solo or co-op, left out it stays as it was */
-export function goLevels(m: Mode = curMode(), c: boolean = coop){
-  coop = c;
-  if (coop) coopMode = m; else soloMode = m;
-  S.screen = "menu"; S.run = null; leaveLevel(); setAccent(ACCENT[m]);
-  setTeamChips();
-  const info = MODES.find(x => x.id === m)!, st = modeStats(m), lvls = levelsFor(m);
-  $("lvTitle").textContent = info.name;
-  $("lvBlurb").textContent = coop ? info.coop.blurb : info.blurb;
-  $("lvCoins").textContent = num(coins());
-  $("lvCleared").textContent = t("ofTotal", { a: st.cleared, b: st.total });
-  $("lvBar").style.width = `${st.total ? (100 * st.cleared) / st.total : 0}%`;
-  // the first open level not cleared yet: where the player is up to
-  const next = lvls.find(d => !done(d) && open(d));
-  const grid = $("levelGrid"); grid.innerHTML = "";
-  lvls.forEach((def, i) => {
-    const isOpenNow = open(def);
-    const b = document.createElement("button");
-    b.className = "lvl" + (!isOpenNow ? " locked" : "") + (def === next ? " next" : "");
-    b.disabled = !isOpenNow;                     // locked levels can't be selected
-    b.dataset.id = def.id;
-    b.innerHTML = (isOpenNow ? String(i + 1) : LOCK) + (done(def) ? `<span class="mark">✓</span>` : "");
-    b.setAttribute("aria-label", t("lv.aria", { n: i + 1, name: levelName(def) }));
-    // tap selects; tapping the selected level again plays it
-    b.onclick = () => {
-      sfx("click");
-      if (chosen()[m] === def.id && isOpenNow) playAny(def); else selectLevel(def);
-    };
-    grid.appendChild(b);
-  });
-  const keep = lvls.find(d => d.id === chosen()[m]);
-  selectLevel(keep || next || (ownsMode(m) ? lvls[lvls.length - 1] : lvls[0]));
-  show("sLevels");
-  grid.querySelector(".sel")?.scrollIntoView({ block: "nearest" });
-}
-
-/** what you have to do, in one line */
-function goalText(def: LevelDef): string {
-  if (coop) return roomGoal(def);
-  const lights = def.map.join("").replace(/[^o1-9]/g, "").length;
-  switch (def.mode) {
-    case "destination": return t("goal.destination");
-    case "collect": return lights === 2 ? t("goal.collect2") : t("goal.collect", { n: lights });
-    case "sequence": return t("goal.sequence", { n: lights });
-    case "survival": return t("goal.survival", { n: Math.round((def.survive || 0) * (def.beat || 4) * TICK_MS / 1000) });
-    case "waves": return t("goal.waves", { n: def.need ?? 0 });
-  }
-}
-
-/** what is in a level: its hazards, board size and tempo */
-function levelChips(def: LevelDef): string[] {
-  const out: string[] = [];
-  if (coop && def.mode === "collect") out.push(t("chip.lights", { n: roomFacts(def).lights }));
-  const n = def.sentries?.length || 0;
-  if (n) out.push(tn("chip.sentries", n));
-  for (const sw of def.sweeps || []) {
-    const name = t(sw.dir === "all" ? "chip.pulse" : sw.dir === "diag" || sw.dir === "antidiag" ? "chip.waterfall" : "chip.wave");
-    if (!out.includes(name)) out.push(name);
-  }
-  if (!out.length) out.push(t("chip.noHazards"));
-  out.push(`${def.map[0].length}×${def.map.length}`);
-  out.push(t("chip.bpm", { n: Math.round(60000 / ((def.beat || 4) * TICK_MS)) }));
-  return out;
-}
-
-function selectLevel(def: LevelDef){
-  chosen()[def.mode] = def.id;
-  const lvls = levelsFor(def.mode), i = lvls.indexOf(def), isOpenNow = open(def), cleared = done(def);
-  const next = lvls.find(d => !done(d) && open(d));
-  document.querySelectorAll<HTMLElement>(".lvl").forEach(b => b.classList.toggle("sel", b.dataset.id === def.id));
-  const state = cleared ? t("lv.isCleared") : !isOpenNow ? t("lv.isLocked") : def === next ? t("lv.upNext") : "";
-  $("liTag").textContent = t(coop ? "lv.room" : "lv.level", { n: i + 1 }) + (state ? ` · ${state}` : "");
-  $("liName").textContent = levelName(def);
-  $("liGoal").textContent = goalText(def);
-  $("liChips").innerHTML = levelChips(def).map(c => `<span>${c}</span>`).join("");
-  const btn = $<HTMLButtonElement>("bLevelPlay");
-  if (coop) {
-    // a room's stats are the team's: its shared lives, its best clear, its size
-    const best = roomBest(def);
-    $("liPresses").textContent = String(roomFacts(def).lives); $("liPressesL").textContent = t("lv.teamLives");
-    $("liTime").textContent = best === undefined ? "–" : def.mode === "survival" ? "✓" : fmtTime(best);
-    $("liTimeL").textContent = def.mode === "survival" ? t("lv.survived") : t("lv.teamBest");
-    $("liAttempts").textContent = String(teamSize()); $("liAttemptsL").textContent = t("players");
-    // every person pays the fee for every try; short of coins, nobody starts (alone with
-    // bots, short, and today's Endless run not played yet: off to earn coins there)
-    const fee = roomFeeNow(def), short = teamShort(fee), mine = fee - coins(), prize = roomRewardNow(def);
-    const toEndless = short.length === 1 && mine > 0 && !withPeople() && endlessOpen();
-    btn.disabled = short.length > 0 && !toEndless;
-    btn.innerHTML = toEndless ? t("lv.shortEndless", { n: num(mine) })
-      : short.length ? t("coop.short", { list: listOf(short) })
-      : t("lv.playTeam", { n: teamSize() }) + feeTag(fee);
-    $("liPrize").innerHTML = COIN + t(clearedBefore(def) ? "lv.prizeAgainEach" : "lv.prizeFirstEach", { n: num(prize) })
-      + `<small>${t("coop.feeNote")}</small>`;
-  } else {
-    const best = save.done?.[def.id];
-    $("liPresses").textContent = best?.presses != null ? String(best.presses) : "–"; $("liPressesL").textContent = t("presses");
-    $("liTime").textContent = best ? fmtTime(best.ticks) : "–"; $("liTimeL").textContent = t("bestTime");
-    $("liAttempts").textContent = String(save.attempts?.[def.id] || 0); $("liAttemptsL").textContent = t("attempts");
-    // solo levels are free; the first clear pays, once
-    const prize = rewardNow(def);
-    btn.disabled = !isOpenNow;
-    btn.textContent = !isOpenNow ? t("lv.clearFirst", { n: i }) : best ? t("playAgain") : t("play");
-    $("liPrize").innerHTML = !isOpenNow ? "" : prize > 0 ? COIN + t("lv.prizeFirst", { n: num(prize) }) : t("lv.prizeNone");
-  }
-  if (!ownsMode(def.mode)) {
-    // a paid mode not unlocked yet: what it is, and Unlock (free in the dev build for now)
-    const name = MODES.find(x => x.id === def.mode)!.name, free = canUnlock();
-    $("liPrize").innerHTML = `<small>${t("lock.about", { mode: name })}${coop ? " " + t("lock.hostOwns") : ""}${free ? ` (${t("lock.dev")})` : ""}</small>`;
-    btn.disabled = !free;
-    btn.textContent = free ? t("lock.unlock", { mode: name }) : t("lock.soon");
-    btn.onclick = () => { sfx("click"); if (unlockMode(def.mode)) goLevels(def.mode); };
-    return;
-  }
-  btn.onclick = () => {
-    sfx("click");
-    if (!isOpenNow) return;
-    // a team alone with bots and short of coins goes to today's Endless run to earn them
-    if (coop && roomFeeNow(def) > coins() && !withPeople() && endlessOpen()) playEndless(); else playAny(def);
-  };
-}
-
-/** Play on the levels screen: a solo level, or a room with the lobby's team */
-function playAny(def: LevelDef){ if (coop) startRoom(def); else play(def); }
 
 // ---- playing --------------------------------------------------------------------------------
 export function unpause(){
@@ -508,7 +275,7 @@ export function showPause(){
   const guest = isGuestInRoom();
   // today's Endless run can't be restarted: a hit or leaving ends it
   $("bRestart").hidden = guest || (!M.active && isEndless());
-  $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : !M.active && isEndless() ? "endless.menu" : !M.active && S.wing ? "wing.leave" : "levels");
+  $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : !M.active && isEndless() ? "endless.menu" : !M.active && S.wing ? "wing.leave" : "rm.title");
   if (!M.active && isEndless()) $("pauseName").textContent = t("endless");
   if (!M.active && S.wing) $("pauseName").textContent = `${wingName(S.wing.def)} · ${levelName(S.def!)}`;
   if (M.active && M.wing) { $("pauseName").textContent = `${wingName(M.wing.def)} · ${levelName(M.def!)}`; $("bPauseLevels").textContent = t("wing.leave"); }
@@ -523,9 +290,9 @@ export function pauseAny(){
   pause(); if (S.screen === "paused") showPause();
 }
 
-/** play a solo level (free); a locked mode shows its levels screen with Unlock instead */
+/** play a room alone, with the solo rules (free); a locked mode shows its rooms with Unlock instead */
 export function play(def: LevelDef){
-  if (!enterLevel(def)) { goLevels(def.mode, false); selectLevel(def); return; }
+  if (!enterLevel(def)) { goRooms(def.mode, def.id); return; }
   setAccent(ACCENT[def.mode]);
   $("hMode").textContent = MODES.find(m => m.id === def.mode)!.name;
   $("hName").textContent = levelName(def);
@@ -586,7 +353,7 @@ function onWin(){
   // the win used up the entry: the next level and another go both pay their fee
   const next = nextLevel(def);
   $("bNext").style.display = next ? "" : "none";
-  $("bNext").textContent = t("win.next");
+  $("bNext").textContent = t("rm.next");
   $("bRetry").textContent = t("win.retry");
   show("sWin");
 }
@@ -679,20 +446,15 @@ export function showWingResults(def: WingDef, st: WingState, hits: number){
 function winLabels(a: Key, b: Key, c: Key){
   const spans = document.querySelectorAll<HTMLElement>("#sWin .stats span");
   [a, b, c].forEach((k, i) => { if (spans[i]) spans[i].textContent = t(k); });
-  $("bWinLevels").textContent = t("levels");
+  $("bWinLevels").textContent = t("rm.title");
 }
-
-/** back from the game modes screen: to the lobby in co-op, the main menu solo */
-function modesBack(){ if (coop) goLobby(); else goMenu(); }
 
 /** the Android back button on a menu: one screen back. false on the main menu */
 export function back(): boolean {
-  if (screenOn("sLevels")) { goModes(); return true; }
-  if (screenOn("sModes")) { modesBack(); return true; }
+  if (roomsOn()) { roomsBack(); return true; }
   if (screenOn("sMenu") && tab !== "play") { goMenu(); return true; }
   if (screenOn("sHow")) { goMenu(tab); return true; }
   if (screenOn("sSbx")) { goMenu("settings"); return true; }
-  if (screenOn("sRoom")) { lobbyBack(); return true; }
   if (screenOn("sRoomOver")) { roomLevels(); return true; }
   if (screenOn("sEndless")) { goMenu(); return true; }
   return false;
@@ -707,11 +469,19 @@ export function initMenus(){
   initFriendsTab();
   // a new language: the whole main menu again, still on Settings
   onLanguage(() => goMenu("settings"));
-  // Play together: choose a dungeon and find a group (ui/dungeon.ts); the team card opens the lobby
+  initRooms();
+  // Play together: choose a dungeon and find a group (ui/dungeon.ts); the team card shows your
+  // group on the Rooms screen
   on("bCoop", () => goDungeon());
-  on("bTeam", goLobby);
-  // the rooms' button plays where you're up to (all cleared: that mode's levels)
-  on("bContinue", () => { const at = continueAt(); if (at.def) play(at.def); else goLevels(at.mode, false); });
+  on("bTeam", () => goRooms());
+  // the Rooms panel's heading opens the modes
+  $("pRooms").querySelector(".phead")!.addEventListener("click", () => { sfx("click"); goRooms(); });
+  // the rooms' button: your next room (alone it starts at once; with a group, the room is shown
+  // so everyone sees it first); all cleared: that mode's rooms
+  on("bContinue", () => {
+    const at = continueAt();
+    if (at.def && teamSize() === 1) play(at.def); else goRooms(at.mode, at.def?.id);
+  });
   on("bFeat", () => featured()?.open());
   // the map itself opens the featured item too
   $("menuStage").addEventListener("click", () => featured()?.open());
@@ -734,11 +504,8 @@ export function initMenus(){
   onAccount(() => { if (screenOn("sMenu") && tab === "play") renderMenuFriends(); });
   // the daily pill's countdown moves on
   setInterval(() => { if (screenOn("sMenu") && tab === "play") renderDaily(); }, 30000);
-  // a tab from any screen with the rail; leaving a co-op screen leaves the team as Back does
-  const toTab = (which: Tab) => {
-    if (screenOn("sRoom") || (coop && (screenOn("sModes") || screenOn("sLevels")))) lobbyBack(which);
-    else goMenu(which);
-  };
+  // a tab from any screen with the rail (your group stays together)
+  const toTab = (which: Tab) => goMenu(which);
   on("tPlay", () => toTab("play"));
   on("tBoots", () => toTab("boots"));
   on("tFriends", () => toTab("friends"));
@@ -750,16 +517,13 @@ export function initMenus(){
   // How to play closes back to the tab it was opened from
   on("bHowOk", () => goMenu(tab));
   on("tSet", () => toTab("settings"));
-  on("bModesBack", modesBack);
-  on("bModeSelect", () => { if (!coop || playable(curMode())) goLevels(curMode()); });
-  on("bLevelsBack", () => goModes());
   on("pauseBtn", pauseAny);
   on("bResume", unpause);
   on("bRestart", () => {
     if (M.active) { againRoom(); return; }
     S.attempt++; restart(); show(null);
   });
-  on("bPauseLevels", () => { if (M.active) roomLevels(); else if (isEndless() || S.wing) goMenu(); else goLevels(S.def?.mode, false); });
+  on("bPauseLevels", () => { if (M.active) roomLevels(); else if (isEndless() || S.wing) goMenu(); else goRooms(S.def?.mode, S.def?.id); });
   on("bEnAgain", () => playEndless(true));
   on("bEnMenu", () => goMenu());
   on("bNext", () => { const n = S.def && nextLevel(S.def); if (n) play(n); });
@@ -768,6 +532,6 @@ export function initMenus(){
     if (S.wing) { playWing(S.wing.def, true); return; }
     S.attempt++; play(S.def!);
   });
-  on("bWinLevels", () => { if (M.wing) goDungeon(); else if (S.wing) goMenu(); else goLevels(S.def?.mode, false); });
+  on("bWinLevels", () => { if (M.wing) goDungeon(); else if (S.wing) goMenu(); else goRooms(S.def?.mode, S.def?.id); });
   S.onWingNote = wingNote;
 }

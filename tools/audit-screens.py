@@ -15,21 +15,19 @@ LANGS = sys.argv[2].split(",") if len(sys.argv) > 2 else ["en","uk","fr","es","d
 SHOTS = len(sys.argv) > 1 and sys.argv[1] == "shots"
 IMPORTS = """const U=await import('/src/ui/menus.ts'),R=await import('/src/ui/room.ts'),L=await import('/src/levels/levels.ts'),
 RM=await import('/src/levels/rooms.ts'),G=await import('/src/game/session.ts'),MT=await import('/src/game/match.ts'),H=await import('/src/ui/howto.ts'),
-D=await import('/src/ui/dungeon.ts');"""
+D=await import('/src/ui/dungeon.ts'),RS=await import('/src/ui/rooms.ts'),N=await import('/src/net/party.ts');"""
 STATES = {
  "menu-play": "U.goMenu('play')",
  "menu-boots": "U.goMenu('boots')",
  "menu-friends": "U.goMenu('friends')",
  **{f"settings-{i}": f"U.goMenu('settings'); document.querySelectorAll('.ssec')[{i}]?.click()" for i in range(7)},
  "howto": "H.openHowTo()",
- "modes-solo": "U.goModes(false)",
- "modes-coop": "U.goModes(true)",
- "levels-dest": "U.goLevels('destination', false)",
- "levels-dest-30": "U.goLevels('destination', false); document.querySelectorAll('.lvl')[29]?.click()",
- "levels-locked": "U.goLevels('survival', false)",
- "levels-short": "G.S.paid=null; (await import('/src/storage/save.ts')).save.coins=3; U.goLevels('collect', false)",
- "levels-coop": "(await import('/src/storage/save.ts')).save.coins=123456; U.goLevels('collect', true)",
- "lobby": "R.goLobby()",
+ "rooms-modes": "RS.goRooms()",
+ "rooms-dest": "RS.goRooms('destination')",
+ "rooms-locked": "G.S.paid=null; RS.goRooms('survival')",
+ "rooms-modes-locked": "G.S.paid=null; RS.goRooms(); document.querySelectorAll('.rmode')[3]?.click()",
+ "rooms-short": "(await import('/src/storage/save.ts')).save.coins=3; R.joinTeam('f1','Juno','normal'); RS.goRooms('collect')",
+ "rooms-group": "(await import('/src/storage/save.ts')).save.coins=123456; R.joinTeam('f1','Juno','normal'); R.joinTeam('f2','Bolt','hard'); RS.goRooms('sequence')",
  "play-hud": "U.play(L.levelsOf('sequence')[25])",
  "pause": "U.play(L.levelsOf('sequence')[25]); U.pauseAny()",
  "win": "U.play(L.levelsOf('collect')[24]); G.S.reward=123456; G.S.onWin()",
@@ -41,6 +39,7 @@ STATES = {
  "dungeon-ready": "D.goDungeon(); D.formGroupNow()",
  "room-hud": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<40;i++) MT.updateMatch(0.125)",
  "room-over": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<6000 && MT.M.active;i++) MT.updateMatch(0.125)",
+ "rooms-guest": "N.P.role='guest'; N.P.hostId='h'; N.P.seats=[{k:'player',id:'h',name:'Maximilian'},{k:'player',id:'me',name:'Me'},{k:'open'},{k:'open'}]; RS.goRooms('waves')",
 }
 AUDIT = r"""() => {
   const vw=innerWidth, vh=innerHeight, out=[];

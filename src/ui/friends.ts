@@ -3,7 +3,8 @@ import { ago, t, type Key } from "../i18n";
 import { A, connect, onAccount } from "../net/account";
 import { addFriend, answerFriend, F, groupFriends, incomingCount, isOnline, onFriends, removeFriend, type Activity, type AddResult, type Friend } from "../net/friends";
 import { $ } from "./menus";
-import { goLobby, inviteToTeam, joinTeam } from "./room";
+import { inviteToTeam, joinTeam } from "./room";
+import { goRooms, roomsOn } from "./rooms";
 
 // ---------------------------------------------------------------------------
 // FRIENDS TAB — one list with the action on each row: requests to accept or decline, friends
@@ -143,7 +144,7 @@ export function inviteFriend(id: string): string | null {
   const f = F.list.find(x => x.id === id);
   if (!f) return null;
   const r = f.botSkill ? joinTeam(f.id, f.name, f.botSkill) : inviteToTeam(f.id, f.name);
-  if (r === "joined" || r === "invited") { goLobby(); return null; }
+  if (r === "joined" || r === "invited") { if (!roomsOn()) goRooms(); return null; }
   return t(r === "already" ? "fr.inTeam" : "fr.teamFull", { name: f.name });
 }
 

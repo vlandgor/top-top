@@ -2,7 +2,7 @@ import { sfx } from "../audio/audio";
 import { t, type Key } from "../i18n";
 import { accept, decline, onParty, onPartyEnd, P, type PartyEnd } from "../net/party";
 import { $, goMenu, screenOn } from "./menus";
-import { goLobby } from "./room";
+import { goRooms } from "./rooms";
 import { leaveMatch, M } from "../game/match";
 
 // ---------------------------------------------------------------------------
@@ -35,7 +35,7 @@ export function initInvites(){
     const inv = P.invites[P.invites.length - 1]; if (!inv) return;
     notice = "";
     accept(inv);
-    goLobby();
+    goRooms();
   });
   $("ibLater").addEventListener("click", () => {
     sfx("click");
@@ -46,7 +46,7 @@ export function initInvites(){
     notice = t(END[why]);
     // mid-room too: without the host there is no room
     if (M.active && M.net) { leaveMatch(); goMenu(); }
-    else if (screenOn("sRoom") || screenOn("sRoomOver")) goMenu();
+    else if (screenOn("sRoomOver")) goMenu();
     render();
   });
   onParty(render);

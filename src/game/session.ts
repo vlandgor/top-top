@@ -1,6 +1,6 @@
 import type { Boot, Level, LevelDef, Run, Vec } from "../core/types";
 import { parseLevel } from "../levels/parse";
-import { LEVELS, levelsOf } from "../levels/levels";
+import { roomsOf } from "../levels/rooms";
 import { sfx } from "../audio/audio";
 import { save, writeSave } from "../storage/save";
 import { advance, canPress, newRun, press } from "./rules";
@@ -68,8 +68,8 @@ export const S = {
 
 export type WingNote = { kind: "key"; id: string } | { kind: "gem"; found: number; of: number } | { kind: "locked"; id: string } | { kind: "shut" } | { kind: "room" };
 
-/** a solo level's number within its mode, 1-based: what its reward is set by */
-export const levelNo = (def: LevelDef): number => levelsOf(def.mode).indexOf(def) + 1;
+/** a room's number within its mode, 1-based: what its reward is set by */
+export const levelNo = (def: LevelDef): number => roomsOf(def.mode).findIndex(r => r.id === def.id) + 1;
 /** coins a win of this level pays now: its reward the first time, nothing after */
 export const rewardNow = (def: LevelDef): number => isDone(def.id) ? 0 : levelReward(levelNo(def));
 
@@ -249,17 +249,21 @@ export function tickF(): number { return S.run ? S.run.tick + (S.run.status === 
 export function pause(){ if (S.screen === "play" && S.run?.status === "play") S.screen = "paused"; }
 export function resume(){ if (S.screen === "paused") S.screen = "play"; }
 
-// ---- progression: the first level of each mode is open; each clear opens the next ---------
+// ---- progression: the first room of each mode is open; each clear opens the next ----------
+/** won alone (save.done) */
 export function isDone(id: string): boolean { return !!save.done?.[id]; }
+/** a room is cleared once it is won, alone or in a group of any size */
+export function isCleared(id: string): boolean {
+  return isDone(id) || [2, 3, 4].some(n => save.roomBest?.[`${id}/${n}`] !== undefined);
+}
 export function isOpen(def: LevelDef): boolean {
   if (unlockAll()) return true;
-  const same = LEVELS.filter(l => l.mode === def.mode);
-  const i = same.indexOf(def);
-  return i <= 0 || isDone(same[i - 1].id);
+  const same = roomsOf(def.mode), i = same.findIndex(r => r.id === def.id);
+  return i <= 0 || isCleared(same[i - 1].id);
 }
 export function nextLevel(def: LevelDef): LevelDef | null {
-  const same = LEVELS.filter(l => l.mode === def.mode);
-  return same[same.indexOf(def) + 1] || null;
+  const same = roomsOf(def.mode);
+  return same[same.findIndex(r => r.id === def.id) + 1] || null;
 }
 
 // ---- the Dungeon: a wing of rooms joined by doors (game/wing.ts, docs/dungeon-design.md) ----

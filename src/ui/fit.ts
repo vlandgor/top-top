@@ -23,8 +23,14 @@ const HUD_WHOLE_OR_HIDDEN = ["hMode"];
  * how the team is doing)
  */
 const GIVE_WAY: [string, string[]][] = [["hName", ["hGoalLabel", "hDots"]]];
-/** shrunk to fit: the tab rail's labels, and the Play tab's mode names and Play together */
-const SHRINK = "#rail .tab > span, #soloModes .smode b, #bCoop .ptext b";
+/** the same, found by selector: the Rooms pane's mode blurbs and room names on the tiles */
+const WHOLE_OR_HIDDEN_SEL = "#rmList .rt small, #rGrid .rtile small";
+/** shrunk to fit: the tab rail's labels, the Play tab's mode names and Play together, and on the
+ *  Rooms pane the mode names, the chosen room's name and the main button */
+const SHRINK = "#rail .tab > span, #soloModes .smode b, #bCoop .ptext b, #rmList .rt b, #rrName, #bRoomGo .ptext b";
+/** shrunk to fit, and hidden whole if even the smallest type is too wide: players' names (up to 16
+ *  letters), and the main button's second line (its title says what it does) */
+const SHRINK_OR_HIDE = "#rgSeats .dseat b, #rGrid .pick, #bRoomGo .ptext small";
 const MIN_PX = 7;
 /** rows that scroll sideways */
 const SIDEWAYS: string[] = [];
@@ -44,14 +50,17 @@ function wholeOrHidden(ids: string[]){
 export function fitText(){
   if (typeof document === "undefined") return;
   wholeOrHidden(WHOLE_OR_HIDDEN);
+  document.querySelectorAll<HTMLElement>(WHOLE_OR_HIDDEN_SEL).forEach(el => { el.style.display = ""; if (el.offsetParent && cut(el)) el.style.display = "none"; });
   fitHud();
-  document.querySelectorAll<HTMLElement>(SHRINK).forEach(el => {
-    el.style.fontSize = ""; el.style.letterSpacing = "";
+  const shrink = (el: HTMLElement) => {
+    el.style.fontSize = ""; el.style.letterSpacing = ""; el.style.visibility = "";
     if (!el.offsetParent || !cut(el)) return;
     el.style.letterSpacing = "0";
     let px = parseFloat(getComputedStyle(el).fontSize);
     while (cut(el) && px > MIN_PX) { px -= 0.5; el.style.fontSize = `${px}px`; }
-  });
+  };
+  document.querySelectorAll<HTMLElement>(SHRINK).forEach(shrink);
+  document.querySelectorAll<HTMLElement>(SHRINK_OR_HIDE).forEach(el => { shrink(el); if (el.offsetParent && cut(el)) el.style.visibility = "hidden"; });
   for (const id of SIDEWAYS) { const el = byId(id); if (el) markMore(el); }
 }
 

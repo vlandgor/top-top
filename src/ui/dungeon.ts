@@ -11,6 +11,7 @@ import { mySkin } from "../render/skins";
 import { save } from "../storage/save";
 import { $, fitCanvasEl, goMenu, screenOn, toast, wingName } from "./menus";
 import { dungeonParty, enterRoom } from "./room";
+import { roomsBack, roomsOn } from "./rooms";
 
 // ---------------------------------------------------------------------------
 // THE DUNGEON SCREEN — choose a dungeon, then find a group of 4 to play it with
@@ -243,7 +244,8 @@ export function formGroupNow(){
 }
 
 export function initDungeon(){
-  $("bMBack").addEventListener("click", () => { sfx("click"); back(); });
+  // the top line's Back is shared with the Rooms pane (ui/rooms.ts)
+  $("bMBack").addEventListener("click", () => { sfx("click"); if (roomsOn()) roomsBack(); else back(); });
   $("bFind").addEventListener("click", () => {
     sfx("click");
     if (mm.phase === "idle") startFind();

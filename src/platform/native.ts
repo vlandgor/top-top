@@ -2,7 +2,8 @@ import { resumeAudio, sfx, suspendAudio } from "../audio/audio";
 import { isEndless, S } from "../game/session";
 import { A, connect } from "../net/account";
 import { M } from "../game/match";
-import { back, goLevels, goMenu, pauseAny, roomPaused, unpause } from "../ui/menus";
+import { back, goMenu, pauseAny, roomPaused, unpause } from "../ui/menus";
+import { goRooms } from "../ui/rooms";
 
 // ---- inside the Android app (Capacitor). in a plain browser this does nothing.
 // the hardware back button steps back one screen; on the main menu it leaves the app.
@@ -12,7 +13,7 @@ function onBack(){
   if (M.active && M.phase !== "over") { if (roomPaused()) unpause(); else pauseAny(); return; }
   if (S.screen === "play") { pauseAny(); return; }
   if (S.screen === "paused") { unpause(); return; }
-  if (S.screen === "won") { if (isEndless()) goMenu(); else goLevels(S.def?.mode, false); return; }
+  if (S.screen === "won") { if (isEndless()) goMenu(); else goRooms(S.def?.mode, S.def?.id); return; }
   if (back()) return;
   app()?.exitApp();
 }

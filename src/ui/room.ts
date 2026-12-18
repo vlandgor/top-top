@@ -9,28 +9,25 @@ import { beatsLeft, roomMet, teamLives } from "../game/room";
 import { TICK_MS } from "../game/session";
 import { parseLevel } from "../levels/parse";
 import { forPlayers, ROOMS } from "../levels/rooms";
-import { drawLobbyFloor } from "../render/draw";
-import { ACCENT, C } from "../render/theme";
-import { save, writeSave } from "../storage/save";
-import { levelHint, levelName, listOf, num, t, tn } from "../i18n";
+import { ACCENT } from "../render/theme";
+import { save } from "../storage/save";
+import { levelHint, levelName, num, t, tn } from "../i18n";
 import { A } from "../net/account";
 import { INVITE_MS, invite, leave, myId, netNow, onHosting, onParty, onPartyMsg, P, partySend, publishLobby, uninvite, type SeatWire } from "../net/party";
-import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, showWingResults, toast, wingName, wingNote, type Tab } from "./menus";
+import { $, goMenu, screenOn, setAccent, show, showWingResults, toast, wingName, wingNote } from "./menus";
+import { goRooms } from "./rooms";
 import { fitHud } from "./fit";
 import { goDungeon } from "./dungeon";
 
 // ---------------------------------------------------------------------------
-// ROOM UI — the co-op lobby, the in-room HUD and the results screen.
-//   main menu -> Co-op lobby (you + 3 seats) -> game modes -> levels (the same screens as solo,
-//   in co-op: menus.ts) -> countdown -> play -> results
-// The lobby is also where friends play together (net/party.ts). Whoever invites is the host:
-// their lobby is the team, and invited friends take its seats. A guest sees the host's lobby
-// and waits for the game. Test bots (codes TEST22 / 33 / 44) take a seat at once and play
-// through the game's own bot at their skill.
+// ROOM UI — your group, and a room played by a group: the in-room HUD and the results.
+//   Rooms (ui/rooms.ts: the modes, a mode's rooms, your group) -> countdown -> play -> results
+// The group is you plus friends (net/party.ts). Whoever invites is the host, the group's leader:
+// invited friends take its seats. A guest sees the leader's group and the room they pick. Test
+// bots (codes TEST22 / 33 / 44) take a seat at once and play through the game's own bot at their
+// skill. A group of one plays a room alone, with the solo rules (menus.ts: play).
 // ---------------------------------------------------------------------------
 
-/** what tapping an open / bot seat cycles through */
-const CYCLE: ("open" | SkillId)[] = ["open", "easy", "normal", "hard"];
 /** bots are teammates, so their skill reads as experience rather than difficulty: Rookie,
  *  Regular, Pro (i18n: skill.<id>) */
 const skillName = (k: SkillId) => t(`skill.${k}`);
@@ -49,17 +46,9 @@ const isInvited = (s: Seat): s is Invited => isObj(s) && "invited" in s;
 const takeable = (s: Seat) => !isObj(s);
 const seatOf = (s: Seat) => isBotFriend(s) ? s.friend : isPerson(s) ? s.player : isInvited(s) ? s.invited : "";
 
-/** the three seats after yours (your own lobby, also when hosting). One Regular bot to begin with */
-let others: Seat[] = loadSlots();
-function loadSlots(): Seat[] {
-  const s = save.roomSlots;
-  return s?.length === 3 && s.every(x => CYCLE.includes(x as never)) ? s as Seat[] : ["normal", "open", "open"];
-}
-/** the lobby as it is kept in the save: a bot friend is kept as a bot of their skill, people not at all */
-function keepSlots(){
-  save.roomSlots = others.map(o => isBotFriend(o) ? o.skill : isObj(o) ? "open" : o);
-  writeSave();
-}
+/** the three seats after yours (your own group, also when leading). Friends only: a group starts
+ *  as just you each time the game starts (plain bots no longer fill seats) */
+let others: Seat[] = ["open", "open", "open"];
 
 /** one seat as the lobby shows it, mine or the host's */
 interface View { kind: "you" | "host" | "bot" | "botFriend" | "person" | "invited" | "open"; name?: string; skill?: SkillId }
@@ -82,14 +71,32 @@ function view(): View[] {
 }
 const playing = (v: View) => v.kind !== "open" && v.kind !== "invited";
 
-/** the team for a room: you, bots (friends' too) and, for now, nobody from another phone */
+/** your group as the Rooms screen shows it: who plays (in seat order, with their colour), then invited friends */
+export interface GroupSeat { kind: View["kind"]; name: string; color: string | null; seat: number }
+export function groupSeats(): GroupSeat[] {
+  const v = view(), out: GroupSeat[] = [];
+  let n = 0;
+  v.forEach((x, i) => { if (playing(x)) out.push({ kind: x.kind, name: x.name ?? "", color: PLAYER_COLORS[n++], seat: i }); });
+  v.forEach((x, i) => { if (x.kind === "invited") out.push({ kind: x.kind, name: x.name ?? "", color: null, seat: i }); });
+  return out;
+}
+/** this phone is a guest in someone's group */
+export const isGuest = () => P.role === "guest";
+/** the leader's name, on a guest's phone */
+export const leaderName = () => (P.role === "guest" ? P.seats[0]?.k === "player" ? P.seats[0].name : "" : A.profile?.name) || "";
+/** after any change to the group: the Rooms screen (or whoever listens) redraws */
+const groupFns = new Set<() => void>();
+export function onGroup(fn: () => void){ groupFns.add(fn); }
+const groupChanged = () => groupFns.forEach(f => f());
+
+/** the group for a room on this phone: you and test bot friends */
 function slots(): Slot[] {
   return [{ kind: "you", skill: "normal" }, ...others.map((o): Slot =>
     isBotFriend(o) ? { kind: "bot", skill: o.skill, name: o.name }
     : typeof o === "string" && o !== "open" ? { kind: "bot", skill: o }
     : { kind: "open", skill: "normal" })];
 }
-/** how many are in the team the lobby has set up */
+/** how many are in your group (invited friends count once they're in) */
 export const teamSize = () => view().filter(playing).length;
 
 /**
@@ -106,11 +113,6 @@ export function dungeonParty(): { party: Member[]; online: boolean } {
 }
 /** friends from other phones are in your team: the rooms are played online */
 const together = () => P.role === "host" && others.some(isPerson);
-/** the colour each seat will play in: filled seats take the colours in order */
-function colorOf(i: number): string {
-  const filled = view().slice(0, i + 1).filter(playing).length;
-  return PLAYER_COLORS[Math.max(0, filled - 1)];
-}
 /** the Play tab's team card: each seat's colour and player number, null for an open or invited seat */
 export function menuSeats(): ({ color: string; player: number } | null)[] {
   let n = 0;
@@ -130,7 +132,7 @@ export const roomBest = (def: LevelDef): number | undefined => save.roomBest?.[b
 /** a room as this team would play it: its lights and lives depend on the team's size */
 export function roomFacts(def: LevelDef): { lights: number; lives: number } {
   const n = teamSize(), d = forPlayers(def, n);
-  return { lights: d.map.join("").replace(/[^o]/g, "").length, lives: teamLives(parseLevel(d), n) };
+  return { lights: d.map.join("").replace(/[^o1-9]/g, "").length, lives: teamLives(parseLevel(d), n) };
 }
 /** what the team has to do in a room, in one line */
 export function roomGoal(def: LevelDef): string {
@@ -138,7 +140,9 @@ export function roomGoal(def: LevelDef): string {
   switch (def.mode) {
     case "collect": return t("goal.coopCollect", { n: lights, s: secs(def.limit || 0, def) });
     case "survival": return t("goal.coopSurvival", { s: secs(def.survive || 0, def) });
-    default: return "";
+    case "destination": return t("goal.coopDestination");
+    case "sequence": return t("goal.coopSequence", { n: lights });
+    case "waves": return t("goal.coopWaves", { n: def.need ?? 0 });
   }
 }
 
@@ -169,9 +173,8 @@ function wire(): SeatWire[] {
 }
 /** after any change to the seats: keep them, tell the team, redraw */
 function seatsChanged(){
-  keepSlots();
   if (P.role === "host") publishLobby(wire());
-  if (screenOn("sRoom")) renderSlots();
+  groupChanged();
 }
 /** the first seat a newcomer can take, or -1 */
 const freeSeat = () => { const i = others.indexOf("open"); return i >= 0 ? i : others.findIndex(takeable); };
@@ -216,109 +219,38 @@ onHosting({
   },
 });
 
-// ---- the lobby ------------------------------------------------------------------------------
-export function goLobby(){
-  leaveMatch();
-  setAccent(PLAYER_COLORS[0]);
-  renderSlots();
-  show("sRoom");
-}
-
-/** what a seat says: the name on top, then what it is */
-function seatText(v: View): [string, string] {
-  switch (v.kind) {
-    case "you": return [t("coop.you"), P.role === "guest" ? t("coop.online") : t("coop.thisPhone")];
-    case "host": return [esc(v.name!), t("coop.host")];
-    case "person": return [esc(v.name!), t("coop.online")];
-    case "invited": return [esc(v.name!), t("coop.invited")];
-    case "botFriend": return [esc(v.name!), t("coop.friend", { skill: skillName(v.skill!) })];
-    case "bot": return [t("coop.bot"), skillName(v.skill!)];
-    default: return [t("coop.open"), P.role === "guest" ? "" : t("coop.addBot")];
-  }
-}
-
-function renderSlots(){
-  const box = $("slots"); box.innerHTML = "";
-  const guest = P.role === "guest";
-  view().forEach((v, i) => {
-    const b = document.createElement("button");
-    b.className = "slot " + (v.kind === "you" || v.kind === "host" ? "you" : v.kind === "open" ? "open" : v.kind === "invited" ? "open invited" : "bot");
-    b.style.setProperty("--c", v.kind === "open" || v.kind === "invited" ? C.dim : colorOf(i));
-    const [name, sub] = seatText(v);
-    b.innerHTML = `<i></i><b>${name}</b><small>${sub}</small>`;
-    if (i > 0 && !guest) b.onclick = () => { sfx("click"); tapSeat(i - 1); };
-    box.appendChild(b);
-  });
-  $("lobbyHint").textContent = guest ? t("coop.hostSets") : t("coop.tapSeat");
-  renderTeam();
-  reportCoins();
-}
-
-/** the host (or you, alone) taps a seat: a person can be removed, an invite taken back, a bot friend let go */
-function tapSeat(i: number){
-  const o = others[i];
-  if (isPerson(o)) { if (!confirm(t("coop.removeAsk", { name: o.name }))) return; others[i] = "open"; }
-  else if (isInvited(o)) { uninvite(o.invited); others[i] = "open"; }
-  else if (isBotFriend(o)) others[i] = "open";
-  else others[i] = CYCLE[(CYCLE.indexOf(o) + 1) % CYCLE.length];
+// ---- your group ----------------------------------------------------------------------------
+/** the leader taps a friend's seat: a person can be removed (if sure), an invite taken back, a test bot let go */
+export function removeSeat(seat: number){
+  if (P.role === "guest" || seat < 1) return;
+  const o = others[seat - 1];
+  if (isPerson(o)) { if (!confirm(t("coop.removeAsk", { name: o.name }))) return; others[seat - 1] = "open"; }
+  else if (isInvited(o)) { uninvite(o.invited); others[seat - 1] = "open"; }
+  else if (isBotFriend(o)) others[seat - 1] = "open";
+  else return;
   seatsChanged();
 }
 
-/** the right side of the lobby: who's in, what that means, and the way to the games */
-function renderTeam(){
-  const v = view(), n = teamSize();
-  const bots = v.filter(x => x.kind === "bot" || x.kind === "botFriend").map(x => x.skill!);
-  const people = v.filter(x => x.kind === "person" || x.kind === "host").length;
-  $("lbTitle").textContent = n < 2 ? t("coop.justYou") : t("coop.nPlayers", { n });
-  const skills = [...new Set(bots)];
-  const list = { list: listOf(bots.map(skillName)) };
-  const who = people
-    ? tn("coop.withFriends", people) + (bots.length ? " " + tn("coop.plusBots", bots.length, list) : "")
-    : !bots.length ? t("coop.needBot") : tn("coop.withBots", bots.length, list);
-  const what = skills.map(b => t(`skill.${b}.about`)).join(" ");
-  $("lbAbout").textContent = `${who} ${what} ${n > 1 ? t("coop.grows") : ""}`.replace(/\s+/g, " ").trim();
-  $("lbLives").textContent = String(Math.ceil(5 * Math.max(2, n) / 2));
-  $("lbCleared").textContent = `${ROOMS.filter(r => save.roomBest?.[bestKey(r.id, n)] !== undefined).length}/${ROOMS.length}`;
-  $("lbBots").textContent = String(bots.length);
-  const next = $<HTMLButtonElement>("bRoomNext");
-  next.disabled = n < 2 || P.role === "guest";
-  next.textContent = P.role === "guest" ? t("coop.waitHost") : n < 2 ? t("coop.addBotToPlay") : t("coop.chooseGame");
-}
-
-/** leaving the lobby: a guest leaves the team; a host with friends ends it for them, if sure */
-/** leave the lobby (and the team, as host asking first if friends are in it) for the main menu, on tab `to` */
-export function lobbyBack(to: Tab = "play"){
+/** leave your group: a guest leaves it; a leader with friends ends it for them, if sure. false if not */
+export function leaveGroup(): boolean {
   const friends = others.some(o => isPerson(o) || isInvited(o));
-  if (P.role === "host" && friends && !confirm(t("coop.endAsk"))) return;
+  if (P.role === "host" && friends && !confirm(t("coop.endAsk"))) return false;
   if (P.role === "host") for (const o of others) if (isInvited(o)) uninvite(o.invited);
   leave();
   others = others.map(o => isPerson(o) || isInvited(o) ? "open" : o);
-  keepSlots();
-  goMenu(to);
+  groupChanged();
+  return true;
 }
 
-// invites that nobody answered free their seat; the team as the host changes it
+// invites that nobody answered free their seat
 setInterval(() => {
   let changed = false;
   others = others.map(o => { if (isInvited(o) && Date.now() - o.at > INVITE_MS) { changed = true; return "open"; } return o; });
   if (changed) seatsChanged();
 }, 2000);
-onParty(() => { if (screenOn("sRoom")) renderSlots(); });
+onParty(groupChanged);
 
-/** every frame: the lobby's floor, with the team standing on it */
-export function drawLobby(){
-  if (!screenOn("sRoom")) return;
-  const cv = $<HTMLCanvasElement>("lobbyFloor");
-  const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
-  if (!w || !h) return;
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
-  const c = cv.getContext("2d")!;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const n = teamSize();
-  drawLobbyFloor(c, w, h, [0, 1, 2, 3].map(i => i < n ? PLAYER_COLORS[i] : null), performance.now() / 1000);
-}
-
-/** play a room with the team from the lobby: on this phone, or online with friends */
+/** play a room with your group (2-4): on this phone, or online with friends */
 export function startRoom(def: LevelDef){
   if (teamSize() < 2 || P.role === "guest") return;
   if (together()) { startTogether(def); return; }
@@ -371,7 +303,7 @@ onPartyMsg("press", m => remotePress(Number(m.t), Number(m.p), Number(m.b) as Bo
 onPartyMsg("over", m => { if (m.from === P.hostId) hostOver(m.f as Final); });
 onPartyMsg("stop", m => {
   if (P.role !== "guest" || m.from !== P.hostId) return;
-  if (M.active || screenOn("sRoomOver") || screenOn("sPause")) goLobby();
+  if (M.active || screenOn("sRoomOver") || screenOn("sPause")) { const m = M.def?.mode; leaveMatch(); goRooms(m); }
 });
 
 /** a guest leaves the team from a room: back to the main menu, on their own */
@@ -386,13 +318,18 @@ export function enterRoom(){
   setAccent(ACCENT[d.mode]);
   $("hMode").textContent = M.wing ? wingName(M.wing.def) : t("coop.hudMode", { n: M.slots.length });
   $("hName").textContent = levelName(d);
-  $("hGoalLabel").textContent = t(d.mode === "survival" ? "hud.goal.survive" : "hud.goal.lights");
+  $("hGoalLabel").textContent = t(goalLabel(d.mode));
   $("hDots").innerHTML = M.slots.map((_, i) => `<i style="--c:${PLAYER_COLORS[i]}"></i>`).join("");
   $("hTeam").classList.add("on");
   show(null);
   toast(M.wing ? "" : levelHint(d));
 }
 
+/** what the HUD's goal slot counts, per mode */
+const goalLabel = (m: LevelDef["mode"]) => m === "survival" ? "hud.goal.survive" : m === "destination" ? "hud.goal.home" : "hud.goal.lights";
+/** the goal's value: Destination, pairs home; Waves, lights toward the need; else lights picked up */
+const goalValue = (r: NonNullable<typeof M.room>) => r.lv.def.mode === "destination" ? `${r.pairs.filter(p => p.home).length}/${r.pairs.length}`
+  : r.lv.def.mode === "waves" ? `${r.got}/${r.lv.need}` : `${r.got}/${r.lv.items.length}`;
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 /** HUD text, every frame while in a room */
@@ -404,9 +341,9 @@ export function syncRoomHud(){
   const survival = r.lv.def.mode === "survival";
   // a dungeon room: once its objective is met, the way out is open
   const open = !!M.wing && roomMet(r);
-  const label = open ? t("hud.goal.exit") : t(survival ? "hud.goal.survive" : "hud.goal.lights");
+  const label = open ? t("hud.goal.exit") : t(goalLabel(r.lv.def.mode));
   if ($("hGoalLabel").textContent !== label) $("hGoalLabel").textContent = label;
-  const v = open ? t("wing.open") : survival ? clockText(s || 0) : `${r.got}/${r.lv.items.length}`, el = $("hGoalVal");
+  const v = open ? t("wing.open") : survival ? clockText(s || 0) : goalValue(r), el = $("hGoalVal");
   el.classList.toggle("open", open);
   // a value growing a character can crowd the level's name: fit the HUD again when it does
   let grew = el.textContent!.length !== v.length;
@@ -419,7 +356,7 @@ export function syncRoomHud(){
   if (hc.textContent !== clock) hc.textContent = clock;
   if (grew) fitHud();
   hc.classList.toggle("low", !survival && s !== null && s <= 10);
-  $("hDots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("out", !r.pairs[i]?.alive));
+  $("hDots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("out", !r.pairs[i]?.alive || !!r.pairs[i]?.home));
 }
 
 // ---- results --------------------------------------------------------------------------------
@@ -436,19 +373,22 @@ function onOver(){
   const lives = tn("coop.livesLeft", r.lives);
   const best = save.roomBest?.[bestKey(d.id, M.slots.length)];
   $("roSub").textContent = !won
-    ? (survival ? t("coop.heldOn", { t: fmt(r.tick), s: t("secs", { n: secs(d.survive || 0, d) }) }) : t("coop.gotLights", { a: r.got, b: r.lv.items.length }))
+    ? (survival ? t("coop.heldOn", { t: fmt(r.tick), s: t("secs", { n: secs(d.survive || 0, d) }) })
+      : d.mode === "destination" ? t("coop.gotHome", { a: r.pairs.filter(p => p.home).length, b: r.pairs.length })
+      : t("coop.gotLights", { a: r.got, b: d.mode === "waves" ? r.lv.need : r.lv.items.length }))
     : survival ? lives
     : `${fmt(r.tick)} · ${lives}` + (best === r.tick ? ` · ${t("coop.teamBest")}` : best ? ` · ${t("coop.best", { t: fmt(best) })}` : "");
   $("roPlayers").innerHTML = M.slots.map((s, i) => {
     const p = r.pairs[i];
     const name = s.kind === "you" ? t("coop.you") : s.name ? esc(s.name) : t("coop.botSkill", { skill: skillName(s.skill) });
     const falls = tn("coop.falls", p.deaths);
-    const line = survival ? falls : `${tn("coop.lights", p.got)} · ${falls}`;
+    const line = survival || d.mode === "destination" ? falls : `${tn("coop.lights", p.got)} · ${falls}`;
     return `<div style="--c:${PLAYER_COLORS[i]}"><b>${name}</b><span>${line}</span></div>`;
   }).join("");
   // online, only the host picks what's next; a guest goes back to the lobby or waits there
   const guest = isGuestInRoom();
   $("bRoomAgain").hidden = guest; $("bRoomLevels").hidden = guest;
+  $("bRoomLevels").textContent = t("rm.title");
   $("roWait").hidden = !guest;
   $("roPrize").innerHTML = M.reward > 0 ? `<i class="coin"></i>+${num(M.reward)}` : "";
   reportCoins();
@@ -464,24 +404,19 @@ export function againRoom(){
   if (!M.def || !payRoom(M.def)) { roomLevels(); return; }
   M.active = true; restartMatch(); enterRoom();
 }
-/** from a room (results or pause) back to that mode's co-op levels */
+/** from a room (results or pause) back to that mode's rooms: online the leader takes everyone */
 export function roomLevels(){
   if (M.wing) { leaveMatch(); goDungeon(); return; }
   if (isGuestInRoom()) { leaveTogether(); return; }
   stopTogether();
-  const m = M.def?.mode; leaveMatch(); goLevels(m, true);
+  const m = M.def?.mode; leaveMatch(); goRooms(m);
 }
-/** from the results to the lobby: online the host takes everyone with them */
-function roomLobby(){ if (M.net && M.host) stopTogether(); goLobby(); }
 
 export function initRoom(){
   M.onOver = onOver;
   // the Dungeon: each room's name and colour as the team comes in; a word on keys and gems
   M.onWingNote = n => { if (n.kind === "room") { if (M.def) { setAccent(ACCENT[M.def.mode]); $("hName").textContent = levelName(M.def); fitHud(); } toast(""); } else wingNote(n); };
   const on = (id: string, fn: () => void) => $(id).addEventListener("click", () => { sfx("click"); fn(); });
-  on("bRoomNext", () => { if (teamSize() >= 2 && P.role !== "guest") goModes(true); });
-  on("bRoomBack", lobbyBack);
   on("bRoomAgain", againRoom);
   on("bRoomLevels", roomLevels);
-  on("bRoomLobby", roomLobby);
 }
