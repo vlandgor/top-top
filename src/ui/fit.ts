@@ -24,13 +24,13 @@ const HUD_WHOLE_OR_HIDDEN = ["hMode"];
  */
 const GIVE_WAY: [string, string[]][] = [["hName", ["hGoalLabel", "hDots"]]];
 /** the same, found by selector: the Rooms pane's mode blurbs and room names on the tiles */
-const WHOLE_OR_HIDDEN_SEL = "#rmList .rt small, #rGrid .rtile small";
+const WHOLE_OR_HIDDEN_SEL = "#rmList .rt small, #rGrid .rtile small, #frGroup .gline";
 /** shrunk to fit: the tab rail's labels, the Play tab's mode names and Play together, and on the
  *  Rooms pane the mode names, the chosen room's name and the main button */
-const SHRINK = "#rail .tab > span, #soloModes .smode b, #bCoop .ptext b, #rmList .rt b, #rrName, #bRoomGo .ptext b";
+const SHRINK = "#rail .tab > span, #soloModes .smode b, #bCoop .ptext b, #rmList .rt b, #rrName, #bRoomGo .ptext b, #bFrPlay .ptext b";
 /** shrunk to fit, and hidden whole if even the smallest type is too wide: players' names (up to 16
  *  letters), and the main button's second line (its title says what it does) */
-const SHRINK_OR_HIDE = "#rgSeats .dseat b, #rGrid .pick, #bRoomGo .ptext small";
+const SHRINK_OR_HIDE = ".gseats .dseat b, #rGrid .pick, #bRoomGo .ptext small";
 const MIN_PX = 7;
 /** rows that scroll sideways */
 const SIDEWAYS: string[] = [];
@@ -51,6 +51,11 @@ export function fitText(){
   if (typeof document === "undefined") return;
   wholeOrHidden(WHOLE_OR_HIDDEN);
   document.querySelectorAll<HTMLElement>(WHOLE_OR_HIDDEN_SEL).forEach(el => { el.style.display = ""; if (el.offsetParent && cut(el)) el.style.display = "none"; });
+  // the Play tab's friends: what a friend is doing gives way when the row can't hold it
+  document.querySelectorAll<HTMLElement>("#menuFriends .pfrow > span").forEach(sp => {
+    const sm = sp.querySelector<HTMLElement>("small"); if (!sm) return;
+    sm.style.display = ""; if (sp.offsetParent && cut(sp)) sm.style.display = "none";
+  });
   fitHud();
   const shrink = (el: HTMLElement) => {
     el.style.fontSize = ""; el.style.letterSpacing = ""; el.style.visibility = "";

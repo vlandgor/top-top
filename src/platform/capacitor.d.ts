@@ -3,6 +3,10 @@
 
 interface AppBridge {
   addListener(event: "backButton" | "pause" | "resume", fn: () => void): unknown;
+  /** a link the app was opened with while running (toptop://add/<code>) */
+  addListener(event: "appUrlOpen", fn: (e: { url: string }) => void): unknown;
+  /** the link that started the app, if one did */
+  getLaunchUrl?(): Promise<{ url: string } | undefined>;
   exitApp(): Promise<void>;
 }
 

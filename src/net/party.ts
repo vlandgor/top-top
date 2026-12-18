@@ -44,6 +44,8 @@ export const P = {
   here: new Map<string, string>(),
   /** invites waiting for an answer (to you) */
   invites: [] as Invite[],
+  /** friends asking to join your group, waiting for your answer (you lead it, or will) */
+  asks: [] as { from: string; name: string; at: number }[],
   /** add to Date.now() for the host's clock (0 on the host); measured with pings */
   offset: 0,
 };
@@ -163,6 +165,20 @@ export function invite(friend: string){
   if (P.role !== "host") return;
   sendTo(friend, "invite", { party: P.id, name: A.profile!.name });
 }
+/** groups you asked to join, by leader: their invite is taken at once when it comes */
+const asked = new Map<string, number>();
+/** ask a group's leader to let you in: they get "Mira asks to join" and invite you if they agree */
+export function askToJoin(leader: string){
+  if (!A.profile) return;
+  asked.set(leader, Date.now());
+  sendTo(leader, "ask", { name: A.profile.name });
+}
+/** the leader answered an ask (Accept invites them; either way the ask goes) */
+export function dropAsk(from: string){ P.asks = P.asks.filter(a => a.from !== from); changed(); }
+/** called when an invite you asked for was taken at once: you're in their group */
+let joinedFn: () => void = () => {};
+export function onAskJoined(fn: () => void){ joinedFn = fn; }
+
 /** take an invite back (their seat is freed by the caller) */
 export function uninvite(friend: string){ if (P.role === "host") sendTo(friend, "uninvite", { party: P.id }); }
 
@@ -204,7 +220,15 @@ export function initParty(){
   onDirect("invite", m => {
     const party = String(m.party), name = String(m.name ?? "");
     if (P.role === "guest" && P.id === party) return;
-    P.invites = [...P.invites.filter(i => i.host !== m.from), { party, host: m.from, name, at: Date.now() }];
+    const inv = { party, host: m.from, name, at: Date.now() };
+    // you asked this leader to let you in: no need to ask again, you join
+    const at = asked.get(m.from);
+    if (at && Date.now() - at < INVITE_MS) { asked.delete(m.from); accept(inv); joinedFn(); return; }
+    P.invites = [...P.invites.filter(i => i.host !== m.from), inv];
+    changed();
+  });
+  onDirect("ask", m => {
+    P.asks = [...P.asks.filter(a => a.from !== m.from), { from: m.from, name: String(m.name ?? ""), at: Date.now() }];
     changed();
   });
   onDirect("uninvite", m => {
@@ -215,8 +239,9 @@ export function initParty(){
   onDirect("decline", m => { if (P.role === "host" && m.party === P.id) hostHooks.left(m.from); });
   // invites run out
   setInterval(() => {
-    const n = P.invites.length, now = Date.now();
+    const n = P.invites.length + P.asks.length, now = Date.now();
     P.invites = P.invites.filter(i => now - i.at < INVITE_MS);
-    if (P.invites.length !== n) changed();
+    P.asks = P.asks.filter(a => now - a.at < INVITE_MS);
+    if (P.invites.length + P.asks.length !== n) changed();
   }, 2000);
 }

@@ -1,7 +1,9 @@
 import type { LevelDef, Mode, Run } from "../core/types";
 import { sfx } from "../audio/audio";
 import { MODES } from "../levels/levels";
-import { roomsOf } from "../levels/rooms";
+import { isBoss, roomsOf } from "../levels/rooms";
+import { postActivity, recordClear } from "../net/social";
+import { myId } from "../net/party";
 import { endlessOpen, endlessToday, enterLevel, isCleared, isEndless, leaveLevel, nextLevel, pause, restart, resume, S, startEndlessRun, startWing, TICK_MS, type WingNote } from "../game/session";
 import { gemsIn, roomOf, type WingDef, type WingState } from "../game/wing";
 import { E, msToTomorrow } from "../game/endless";
@@ -14,7 +16,7 @@ import { ACCENT, C, GOLD, SAFE } from "../render/theme";
 import { leaveMatch, M, pauseMatch, resumeMatch } from "../game/match";
 import { drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
-import { enterFriends, initFriendsTab, inviteFriend, leaveFriends, menuFriends } from "./friends";
+import { drawFriends, enterFriends, initFriendsTab, inviteFriend, leaveFriends, menuFriends, onAskNote, openAdd } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { drawSandbox, initSandbox } from "./sandbox";
 import { levelHint, levelName, num, t, type Key } from "../i18n";
@@ -30,7 +32,7 @@ function untilTomorrow(): string {
   const mins = Math.max(1, Math.ceil(msToTomorrow() / 60000)), h = Math.floor(mins / 60), m = mins % 60;
   return h ? t("dur.hm", { h, m }) : t("dur.m", { m });
 }
-import { againRoom, isGuestInRoom, initRoom, roomLevels, menuSeats, syncRoomHud, teamSize } from "./room";
+import { againRoom, isGuestInRoom, initRoom, onGroup, roomLevels, menuSeats, syncRoomHud, teamSize } from "./room";
 import { drawRooms, goRooms, initRooms, leaveRoomsPane, nextRoom, roomsBack, roomsOn } from "./rooms";
 import { drawDungeon, dungeonOn, goDungeon, leaveDungeonPane } from "./dungeon";
 
@@ -158,6 +160,7 @@ function renderMenuFriends(){
   requestAnimationFrame(() => {
     const bottom = box.getBoundingClientRect().bottom;
     box.querySelectorAll<HTMLElement>(".pfrow").forEach((r, i) => { r.hidden = i > 0 && r.getBoundingClientRect().bottom > bottom + 0.5; });
+    fitText();
   });
 }
 
@@ -214,8 +217,8 @@ function drawMenu(){
   if (me) drawSkinThumb(me.c, me.w, me.h, mySkin(), false);
   if (tab === "boots") { drawBoots(); return; }
   if (tab === "settings") { drawSettings(); return; }
-  if (tab === "friends") return;
   const now = performance.now() / 1000;
+  if (tab === "friends") { drawFriends(now); return; }
   if (dungeonOn()) { drawDungeon(now); return; }
   if (roomsOn()) { drawRooms(now); return; }
   // the featured item draws above its name and button
@@ -344,6 +347,11 @@ function onWin(){
   if (S.wing) { onWingCleared(); return; }
   winLabels("presses", "time", "attempts");
   const r = S.run!, def = S.def!;
+  // a room won alone: its time for friends' best; a first clear (it paid) for their Activity
+  if (roomsOf(def.mode).some(x => x.id === def.id)) {
+    recordClear(def.id, [myId()], r.tick);
+    if (S.reward > 0) postActivity(isBoss(def) ? "boss" : "clear", { room: def.id, ticks: r.tick, size: 1 });
+  }
   $("winMode").textContent = MODES.find(m => m.id === def.mode)!.name;
   $("winName").textContent = levelName(def);
   $("winSwings").textContent = String(r.moves);
@@ -426,7 +434,7 @@ export function wingNote(n: WingNote){
 }
 
 /** the end of a wing, solo */
-function onWingCleared(){ const w = S.wing!; showWingResults(w.def, w.st, w.hits); }
+function onWingCleared(){ const w = S.wing!; postActivity("wing", { wing: w.def.id, gems: w.st.gems.length }); showWingResults(w.def, w.st, w.hits); }
 /** the end of a wing, solo or with the team: the rooms you saw, the gems you found and the hits */
 export function showWingResults(def: WingDef, st: WingState, hits: number){
   $("hTeam").classList.remove("on");
@@ -460,6 +468,14 @@ export function back(): boolean {
   return false;
 }
 
+/** an add link (toptop://add/<code>, or ?add=<code> on the web): the Friends tab, Add a friend with the code filled in */
+export function openAddLink(url: string): boolean {
+  const m = /(?:add[/=])([A-Za-z0-9]{6})/.exec(url);
+  if (!m) return false;
+  goMenu("friends"); openAdd(m[1]);
+  return true;
+}
+
 export function initMenus(){
   initFit();
   S.onWin = onWin;
@@ -470,6 +486,9 @@ export function initMenus(){
   // a new language: the whole main menu again, still on Settings
   onLanguage(() => goMenu("settings"));
   initRooms();
+  onAskNote(toast);
+  // your group changed (a friend joined, an invite was answered): the Play tab's team card too
+  onGroup(() => { if (screenOn("sMenu") && tab === "play" && !roomsOn() && !dungeonOn()) renderMenu(); });
   // Play together: choose a dungeon and find a group (ui/dungeon.ts); the team card shows your
   // group on the Rooms screen
   on("bCoop", () => goDungeon());

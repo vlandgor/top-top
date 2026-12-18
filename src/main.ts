@@ -9,12 +9,13 @@ import { initDev } from "./platform/dev";
 import { initNative } from "./platform/native";
 import { initAccount } from "./net/account";
 import { initFriends } from "./net/friends";
+import { presenceNow } from "./ui/friends";
 import { initParty } from "./net/party";
 import { initInvites } from "./ui/invites";
 import { initNamePanel } from "./ui/name";
 import { initCanvas, resize } from "./render/canvas";
 import { draw } from "./render/draw";
-import { drawPreviews, goMenu, initMenus, syncHud } from "./ui/menus";
+import { drawPreviews, goMenu, initMenus, openAddLink, syncHud } from "./ui/menus";
 import { initDungeon, tickDungeon } from "./ui/dungeon";
 
 // boot: wire inputs and screens, then run the frame loop. Game time moves in fixed ticks
@@ -61,8 +62,10 @@ window.addEventListener("pointerdown", lockLandscape, { once: true });
 
 initI18n(); initAudio(); setTickMs(TICK_MS); initCanvas(); initControls(); initMenus(); initDungeon(); initNative(); initDev();
 // what friends see you doing; set up before signing in so the first presence is right
-initFriends(() => M.active ? "room" : S.screen === "play" || S.screen === "paused" || S.screen === "won" ? "solo" : "menus");
+initFriends(presenceNow);
 initParty(); initInvites(); initNamePanel();
 initAccount();
 resize(); goMenu();
+// the web build opened from an add link (?add=<code>): Add a friend with that code
+if (/[?&]add=/.test(location.search)) openAddLink(location.search);
 requestAnimationFrame(loop);

@@ -6,11 +6,12 @@ import { bestKey, hostOver, leaveMatch, M, payRoom, PLAYER_COLORS, remotePress, 
 import type { Member } from "../game/matchmaking";
 import { coins } from "../storage/wallet";
 import { beatsLeft, roomMet, teamLives } from "../game/room";
-import { TICK_MS } from "../game/session";
+import { isCleared, TICK_MS } from "../game/session";
+import { postActivity, recordClear } from "../net/social";
 import { parseLevel } from "../levels/parse";
-import { forPlayers, ROOMS } from "../levels/rooms";
+import { forPlayers, isBoss, ROOMS } from "../levels/rooms";
 import { ACCENT } from "../render/theme";
-import { save } from "../storage/save";
+import { save, writeSave } from "../storage/save";
 import { levelHint, levelName, num, t, tn } from "../i18n";
 import { A } from "../net/account";
 import { INVITE_MS, invite, leave, myId, netNow, onHosting, onParty, onPartyMsg, P, partySend, publishLobby, uninvite, type SeatWire } from "../net/party";
@@ -51,35 +52,37 @@ const seatOf = (s: Seat) => isBotFriend(s) ? s.friend : isPerson(s) ? s.player :
 let others: Seat[] = ["open", "open", "open"];
 
 /** one seat as the lobby shows it, mine or the host's */
-interface View { kind: "you" | "host" | "bot" | "botFriend" | "person" | "invited" | "open"; name?: string; skill?: SkillId }
+interface View { kind: "you" | "host" | "bot" | "botFriend" | "person" | "invited" | "open"; name?: string; skill?: SkillId; id?: string }
 
 /** what this phone's lobby shows: its own seats, or the host's when you are a guest */
 function view(): View[] {
   if (P.role === "guest") {
     const me = myId();
-    return P.seats.map((s, i): View => s.k === "player" ? { kind: s.id === me ? "you" : i === 0 ? "host" : "person", name: s.name }
-      : s.k === "invited" ? { kind: "invited", name: s.name }
+    return P.seats.map((s, i): View => s.k === "player" ? { kind: s.id === me ? "you" : i === 0 ? "host" : "person", name: s.name, id: s.id }
+      : s.k === "invited" ? { kind: "invited", name: s.name, id: s.id }
       : s.k === "bot" ? (s.name ? { kind: "botFriend", name: s.name, skill: s.skill } : { kind: "bot", skill: s.skill })
       : { kind: "open" });
   }
   return [{ kind: "you" }, ...others.map((o): View =>
     o === "open" ? { kind: "open" }
-    : isBotFriend(o) ? { kind: "botFriend", name: o.name, skill: o.skill }
-    : isPerson(o) ? { kind: "person", name: o.name }
-    : isInvited(o) ? { kind: "invited", name: o.name }
+    : isBotFriend(o) ? { kind: "botFriend", name: o.name, skill: o.skill, id: o.friend }
+    : isPerson(o) ? { kind: "person", name: o.name, id: o.player }
+    : isInvited(o) ? { kind: "invited", name: o.name, id: o.invited }
     : { kind: "bot", skill: o })];
 }
 const playing = (v: View) => v.kind !== "open" && v.kind !== "invited";
 
 /** your group as the Rooms screen shows it: who plays (in seat order, with their colour), then invited friends */
-export interface GroupSeat { kind: View["kind"]; name: string; color: string | null; seat: number }
+export interface GroupSeat { kind: View["kind"]; name: string; color: string | null; seat: number; id: string }
 export function groupSeats(): GroupSeat[] {
   const v = view(), out: GroupSeat[] = [];
   let n = 0;
-  v.forEach((x, i) => { if (playing(x)) out.push({ kind: x.kind, name: x.name ?? "", color: PLAYER_COLORS[n++], seat: i }); });
-  v.forEach((x, i) => { if (x.kind === "invited") out.push({ kind: x.kind, name: x.name ?? "", color: null, seat: i }); });
+  v.forEach((x, i) => { if (playing(x)) out.push({ kind: x.kind, name: x.name ?? "", color: PLAYER_COLORS[n++], seat: i, id: x.id ?? (x.kind === "you" ? myId() : "") }); });
+  v.forEach((x, i) => { if (x.kind === "invited") out.push({ kind: x.kind, name: x.name ?? "", color: null, seat: i, id: x.id ?? "" }); });
   return out;
 }
+/** a friend is in your group (playing, or invited and not answered yet) */
+export const inMyGroup = (id: string) => groupSeats().some(s => s.id === id && s.kind !== "you");
 /** this phone is a guest in someone's group */
 export const isGuest = () => P.role === "guest";
 /** the leader's name, on a guest's phone */
@@ -92,7 +95,7 @@ const groupChanged = () => groupFns.forEach(f => f());
 /** the group for a room on this phone: you and test bot friends */
 function slots(): Slot[] {
   return [{ kind: "you", skill: "normal" }, ...others.map((o): Slot =>
-    isBotFriend(o) ? { kind: "bot", skill: o.skill, name: o.name }
+    isBotFriend(o) ? { kind: "bot", skill: o.skill, name: o.name, id: o.friend }
     : typeof o === "string" && o !== "open" ? { kind: "bot", skill: o }
     : { kind: "open", skill: "normal" })];
 }
@@ -313,8 +316,11 @@ export const isGuestInRoom = () => !!M.net && !M.host;
 
 // ---- in the room ----------------------------------------------------------------------------
 /** show the board for a (re)started match */
+/** the room wasn't cleared before this try: a win is a first clear (for friends' Activity) */
+let fresh = false;
 export function enterRoom(){
   const d = M.def!;
+  fresh = !M.wing && !isCleared(d.id);
   setAccent(ACCENT[d.mode]);
   $("hMode").textContent = M.wing ? wingName(M.wing.def) : t("coop.hudMode", { n: M.slots.length });
   $("hName").textContent = levelName(d);
@@ -360,13 +366,36 @@ export function syncRoomHud(){
 }
 
 // ---- results --------------------------------------------------------------------------------
+/**
+ * What you played with whom, for a friend's card: each other player's rooms and wings played,
+ * cleared and bosses beaten with you; people from other phones also go on the list that Add a
+ * friend shows (played with you recently)
+ */
+function keepTogether(won: boolean, boss: boolean, where: string){
+  const me = myId();
+  for (const s of M.slots) {
+    if (!s.id || s.id === me || s.kind === "you") continue;
+    const tg = (save.together ||= {})[s.id] ||= { played: 0, cleared: 0, bosses: 0 };
+    tg.played++; if (won) tg.cleared++; if (won && boss) tg.bosses++;
+    if (s.kind === "remote" && s.name) save.recent = [{ id: s.id, name: s.name, at: Date.now(), where }, ...(save.recent || []).filter(x => x.id !== s.id)].slice(0, 12);
+  }
+  writeSave();
+}
+
 function onOver(){
-  if (M.wing) { showWingResults(M.wing.def, M.wing.st, M.wing.hits); return; }
+  if (M.wing) { keepTogether(true, true, wingName(M.wing.def)); postActivity("wing", { wing: M.wing.def.id, gems: M.wing.st.gems.length }); showWingResults(M.wing.def, M.wing.st, M.wing.hits); return; }
   const f = M.final, r0 = M.room!;
   // a guest shows the host's result; anyone else their own room
   const r = f ? { ...r0, tick: f.tick, status: f.status, why: f.why, lives: f.lives, got: f.got,
     pairs: r0.pairs.map((p, i) => ({ ...p, got: f.pairs[i]?.got ?? p.got, deaths: f.pairs[i]?.deaths ?? p.deaths })) } : r0;
   const d = M.def!, won = r.status === "won", survival = d.mode === "survival";
+  keepTogether(won, won && isBoss(d), levelName(d));
+  if (won) {
+    // the group's time for friends' best (sent once, by the leader or this phone alone)
+    if (!isGuestInRoom()) recordClear(d.id, M.slots.map(s => s.kind === "you" ? myId() : s.id ?? ""), r.tick);
+    if (fresh) postActivity(isBoss(d) ? "boss" : "clear", { room: d.id, ticks: r.tick, size: M.slots.length });
+    fresh = false;
+  }
   $("hTeam").classList.remove("on");
   $("roTag").textContent = t("coop.overTag", { name: levelName(d), n: M.slots.length });
   $("roTitle").textContent = t(won ? (survival ? "coop.survived" : "coop.cleared") : r.why === "time" ? "coop.timesUp" : "coop.outOfLives");

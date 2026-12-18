@@ -37,6 +37,12 @@ export interface Save {
   wings?: Record<string, import("../game/wing").WingState>;
   /** the Dungeon: each wing cleared, its fewest hits, and every gem ever found in it ("room/index") */
   wingsDone?: Record<string, { hits: number; gems: string[] }>;
+  /** friends: rooms cleared per mode, as a friend last showed it while online (by friend id) */
+  fprog?: Record<string, number[]>;
+  /** friends: what you've played with each (by player id): rooms and wings played, cleared, bosses beaten */
+  together?: Record<string, { played: number; cleared: number; bosses: number }>;
+  /** people you played with lately (newest first, at most 12), for Add a friend */
+  recent?: { id: string; name: string; at: number; where: string }[];
 }
 
 const SAVE_KEY = "topTop.v1";

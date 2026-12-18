@@ -15,14 +15,25 @@ LANGS = sys.argv[2].split(",") if len(sys.argv) > 2 else ["en","uk","fr","es","d
 SHOTS = len(sys.argv) > 1 and sys.argv[1] == "shots"
 IMPORTS = """const U=await import('/src/ui/menus.ts'),R=await import('/src/ui/room.ts'),L=await import('/src/levels/levels.ts'),
 RM=await import('/src/levels/rooms.ts'),G=await import('/src/game/session.ts'),MT=await import('/src/game/match.ts'),H=await import('/src/ui/howto.ts'),
-D=await import('/src/ui/dungeon.ts'),RS=await import('/src/ui/rooms.ts'),N=await import('/src/net/party.ts');"""
+D=await import('/src/ui/dungeon.ts'),RS=await import('/src/ui/rooms.ts'),N=await import('/src/net/party.ts'),FR=await import('/src/net/friends.ts'),A=await import('/src/net/account.ts');"""
+FR_SETUP = """A.A.profile={id:'me',name:'Vlad',code:'K7P4QX'}; A.A.status='online';
+  const d=(h)=>new Date(Date.now()-h*3600e3).toISOString();
+  FR.F.list=[{id:'r1',name:'Maximilian-Long',kind:'incoming',since:d(1),lastSeen:d(1)},{id:'p1',name:'Dad',kind:'friend',since:d(600),lastSeen:d(0)},
+    {id:'p2',name:'Oksana',kind:'friend',since:d(900),lastSeen:d(0)},{id:'p3',name:'Dmytro',kind:'friend',since:d(300),lastSeen:d(26)},{id:'o1',name:'Orbit',kind:'outgoing',since:d(3),lastSeen:d(3)}];
+  FR.F.online=new Map([['p1',{a:'menus'}],['p2',{a:'room',m:'collect',r:7,p:'x',l:'p2',g:3,c:[9,6,6,2,0]}]]); FR.F.loaded=true;
+  (await import('/src/storage/save.ts')).save.together={p2:{played:140,cleared:110,bosses:12}};"""
 STATES = {
  "menu-play": "U.goMenu('play')",
  "menu-boots": "U.goMenu('boots')",
  "menu-friends": "U.goMenu('friends')",
  **{f"settings-{i}": f"U.goMenu('settings'); document.querySelectorAll('.ssec')[{i}]?.click()" for i in range(7)},
  "howto": "H.openHowTo()",
- "rooms-modes": "RS.goRooms()",
+ "friends-list": FR_SETUP + "U.goMenu('friends')",
+ "friends-requests": FR_SETUP + "U.goMenu('friends'); document.querySelector('#frTabs [data-tab=requests]').click()",
+ "friends-card": FR_SETUP + "U.goMenu('friends'); document.querySelector('#frTabs [data-tab=friends]').click(); document.querySelector('.fr.tap[data-id=p2]')?.click()",
+ "friends-add": FR_SETUP + "U.goMenu('friends'); U.openAddLink('toptop://add/DAD24X')",
+ "invite-bar": FR_SETUP + "N.P.invites=[{party:'x',host:'p2',name:'Oksana-Longname',at:Date.now()}]; U.goMenu('play'); N.dropAsk('none')",
+ "rooms-modes": "N.P.invites=[]; N.dropAsk('none'); RS.goRooms()",
  "rooms-dest": "RS.goRooms('destination')",
  "rooms-locked": "G.S.paid=null; RS.goRooms('survival')",
  "rooms-modes-locked": "G.S.paid=null; RS.goRooms(); document.querySelectorAll('.rmode')[3]?.click()",

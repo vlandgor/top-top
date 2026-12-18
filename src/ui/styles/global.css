@@ -552,22 +552,6 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .tbadge{position:absolute;top:clamp(1px,1vh,5px);left:calc(50% + 5px);min-width:15px;height:15px;padding:0 4px;border-radius:8px;
   background:var(--danger);color:#060709;font-style:normal;font-size:9.5px;font-weight:900;line-height:15px;text-shadow:none}
 .tbadge[hidden]{display:none}
-#pFriends{display:none;grid-template-columns:1fr 31%;gap:clamp(16px,3.4vw,26px)}
-#pFriends.on{display:grid}
-#frList{display:flex;flex-direction:column;min-height:0;min-width:0;overflow-y:auto;text-align:left;
-  -webkit-mask-image:linear-gradient(#000 calc(100% - 14px),transparent);mask-image:linear-gradient(#000 calc(100% - 14px),transparent);padding-bottom:12px}
-.fhead{flex:none;padding:clamp(4px,2vh,9px) 2px 3px;color:var(--dim);font-size:9.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
-.fhead:first-child{padding-top:0}
-.fhead.hot{color:var(--danger)}
-.frow{flex:none;display:flex;align-items:center;gap:12px;min-height:clamp(40px,12.5vh,48px);border-top:1px solid var(--hair);padding:2px 2px}
-.frow.tap{cursor:pointer}
-.frow.off .fboots,.frow.off .ftx b{opacity:.55}
-.fboots{width:26px;height:26px;flex:none}
-.ftx{flex:1;min-width:0}
-.ftx b{display:block;font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ftx small{display:block;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ftx small.on{color:var(--safe)}
-.ftx small.busy{color:var(--gold)}
 .fpill{flex:none;height:32px;padding:0 15px;border-radius:16px;border:1px solid var(--safe);background:none;color:var(--safe);
   font:inherit;font-size:12px;font-weight:800;cursor:pointer}
 .fpill.fill{background:rgba(62,224,122,.12)}
@@ -576,32 +560,9 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .fpill:active{transform:scale(.96)}
 .fpill:disabled{opacity:.4;cursor:default;transform:none}
 .fempty{margin:6px 2px 12px;color:var(--dim);font-size:13px;max-width:34ch}
-#frSide{position:relative;display:flex;flex-direction:column;gap:clamp(4px,1.6vh,8px);min-width:0;text-align:left}
-#frSide::before{content:"";position:absolute;left:calc(-1 * clamp(8px,1.7vw,13px));top:6%;bottom:6%;width:1px;
-  background:linear-gradient(transparent,var(--line) 20%,var(--line) 80%,transparent)}
-#frSide .eyebrow{font-size:9.5px;color:var(--dim)}
-#frCode{font-size:clamp(22px,8vh,30px);font-weight:850;letter-spacing:.2em;color:#fff;text-shadow:0 0 18px rgba(255,255,255,.25);line-height:1.1}
-.frlinks{display:flex;gap:18px;margin-bottom:clamp(2px,2vh,10px)}
-.frlinks button{background:none;border:0;padding:3px 0;color:var(--txt);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
-.frlinks button[hidden]{display:none}
-#frInput{height:clamp(36px,12vh,44px);box-sizing:border-box;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;
-  color:var(--txt);font:inherit;font-size:18px;font-weight:800;letter-spacing:.2em;padding:0 14px;text-transform:uppercase;
-  user-select:text;-webkit-user-select:text;outline:none}
-#frInput:focus{border-color:var(--safe)}
-#frInput::placeholder{color:#353c49}
 .fpill.big{height:clamp(34px,11vh,40px);border-radius:20px;font-size:13px}
-#frMsg{font-size:11px;color:var(--dim);line-height:1.35}
-#frMsg.ok{color:var(--safe)}
-#frMsg.bad{color:var(--danger)}
 
 /* ---- the invite bar: one line at the bottom of the menus ---- */
-#inviteBar{position:absolute;z-index:30;left:50%;bottom:calc(var(--inB) + 4px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;
-  max-width:calc(100% - 24px);padding:8px 8px 8px 18px;border-radius:24px;background:#0c1316f2;border:1px solid var(--line);
-  box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 0 1px rgba(62,224,122,.12);font-size:13px;white-space:nowrap}
-#inviteBar[hidden]{display:none}
-#inviteBar b{color:var(--safe)}
-#ibText{overflow:hidden;text-overflow:ellipsis}
-#inviteBar [hidden]{display:none}
 .slot.invited i{animation:ibPulse 1.2s ease-in-out infinite}
 @keyframes ibPulse{50%{opacity:.3}}
 
@@ -855,7 +816,7 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .rpay{margin-top:auto;display:flex;align-items:center;gap:6px;color:#c9d1dc !important}
 .rpay .coin{flex:none}
 /* the group: seats you can tap (the leader removes a friend), and one action under them */
-#rgSeats .dseat{background:none;border:0;padding:0;color:var(--txt);font:inherit;cursor:pointer}
+.gseats .dseat{background:none;border:0;padding:0;color:var(--txt);font:inherit;cursor:pointer}
 .rgact{background:none;border:0;padding:0;text-align:left;font:inherit;font-size:9.5px;color:var(--dim);cursor:pointer}
 .rgact:hover{color:var(--txt)}
 /* short screens: the detail's line about the mode, and the room's pay, give way first */
@@ -865,3 +826,144 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .rtx{overflow-y:auto;overscroll-behavior:contain}
 #rmInfo{overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:700px){ #rmInfo{display:none} .rmlist{flex:1} }
+
+
+/* ---- Friends tab (ui/friends.ts): the list in a panel with its tabs on the left; your code,
+   your group and Play together on the right ---- */
+#pFriends{display:none;flex-direction:row;gap:clamp(6px,1.4vw,10px);padding-bottom:clamp(4px,2vh,12px)}
+#pFriends.on{display:flex}
+.fpanel{gap:clamp(5px,1.6vh,7px)}
+.ftabs{flex:none;display:flex;gap:5px;align-items:center;min-width:0}
+.ftabs button{flex:none;font:inherit;font-size:10.5px;font-weight:700;color:var(--dim);background:none;border:1px solid var(--line);border-radius:9px;padding:4px 10px;
+  display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap}
+.ftabs button.sel{color:var(--txt);border-color:#3a414c;background:rgba(255,255,255,.04)}
+.ftabs button em{font-style:normal;font-size:9px;min-width:14px;height:14px;border-radius:7px;background:var(--gold);color:#241800;display:inline-flex;align-items:center;justify-content:center;padding:0 3px;font-weight:800}
+.ftabs .grow{flex:1}
+.ftabs .fadd{color:var(--safe);border-color:rgba(62,224,122,.5)}
+.fscroll{flex:1;min-height:0;display:flex;flex-direction:column;gap:5px;overflow-y:auto;overscroll-behavior:contain}
+.fh{flex:none;font-size:8.5px;letter-spacing:.24em;color:var(--dim);font-weight:800;text-transform:uppercase;margin:3px 2px 0}
+.fr{flex:none;display:flex;align-items:center;gap:clamp(7px,1.4vw,10px);padding:4px 9px;border-radius:11px;border:1.5px solid var(--line);
+  background:linear-gradient(160deg,rgba(255,255,255,.025),transparent 60%);color:var(--txt);font:inherit;text-align:left;min-width:0}
+.fr.tap{cursor:pointer}
+.fr canvas{width:clamp(24px,7.6vh,30px);height:clamp(24px,7.6vh,30px);border-radius:9px;border:1.5px solid var(--c);background:#0c0e11;flex:none;box-shadow:0 0 8px color-mix(in srgb,var(--c) 25%,transparent)}
+.fr.off canvas{border-color:#2d333d;box-shadow:none;opacity:.55}
+.fr .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.fr .tx b{font-size:13px;font-weight:800;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .tx b i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--safe);box-shadow:0 0 6px var(--safe)}
+.fr.off .tx b{color:#9aa3b0}
+.fr .tx small{font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr .tx small .m{color:var(--mc);font-weight:700}
+.fr .tx small .g{color:var(--safe);font-weight:700}
+.fr .tg{flex:none;font-size:7.5px;letter-spacing:.14em;font-weight:800;color:var(--dim);border:1px solid var(--line);border-radius:5px;padding:1px 4px}
+.fr.req{border-color:rgba(255,200,61,.45);background:linear-gradient(90deg,rgba(255,200,61,.08),transparent 70%)}
+.fsent{flex:none;font:inherit;font-size:10px;color:var(--dim);margin:2px 2px 0;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.fempty{margin:6px 2px;color:var(--dim);font-size:12px;max-width:40ch;line-height:1.4}
+/* small pills: on the rows, the cards and the invite bar */
+.pl{flex:none;font:inherit;font-size:10.5px;font-weight:800;border-radius:9px;padding:5px 11px;border:1.5px solid rgba(62,224,122,.55);color:var(--safe);
+  background:rgba(62,224,122,.06);white-space:nowrap;cursor:pointer}
+.pl.fill{background:var(--safe);color:var(--safe-ink);border-color:var(--safe)}
+.pl.plg{border-color:var(--line);color:var(--dim);background:none}
+.pl.in{border-color:var(--line);color:var(--safe);background:none;cursor:default}
+.pl.big{padding:8px 16px;font-size:12px;border-radius:11px}
+.pl:active{transform:scale(.96)}
+.pl:disabled{opacity:.4;cursor:default;transform:none}
+/* your code */
+.fcode{flex:none;text-align:left;color:var(--txt);font:inherit;cursor:pointer}
+.fcd{display:flex;align-items:baseline;gap:8px}
+.fcd b{font-size:clamp(15px,5.4vh,20px);font-weight:850;letter-spacing:.18em}
+.fcd span{font-size:10px;color:var(--safe);font-weight:700}
+#frCodeHint.ok{color:var(--safe)}
+#frGroup{flex:1 1 auto;min-height:0}
+/* a friend's card, in place of the list */
+.fcard{flex:1;min-height:0;display:flex;gap:12px}
+.fpv{flex:0 0 36%;min-width:0;display:flex;flex-direction:column;gap:4px}
+.fpv canvas{width:100%;flex:1;min-height:0;border-radius:12px;background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--c) 22%,transparent),transparent 65%)}
+.fpv b{font-size:clamp(15px,5vh,19px);font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fpv small{font-size:10px;color:var(--dim);line-height:1.35}
+.fpv small .m{color:var(--mc);font-weight:700}
+.fpd{flex:1;min-width:0;display:flex;flex-direction:column;gap:clamp(4px,1.4vh,6px);overflow-y:auto;overscroll-behavior:contain}
+.fst{display:flex;gap:5px;flex:none}
+.fst div{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:4px 8px;display:flex;flex-direction:column}
+.fst b{font-size:clamp(12px,4vh,15px);font-weight:850}
+.fst small{font-size:7.5px;letter-spacing:.1em;color:var(--dim);text-transform:uppercase;line-height:1.3}
+.fcmp{display:flex;flex-direction:column;gap:clamp(2px,1vh,4px);flex:none}
+.fcmp .r{display:grid;grid-template-columns:minmax(0,78px) 1fr 1fr;gap:6px;align-items:center;font-size:9.5px;color:var(--dim)}
+.fcmp .r b{font-weight:700;color:#c9d1dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcmp .lg{display:grid;grid-template-columns:minmax(0,78px) 1fr 1fr;gap:6px;font-size:8px;letter-spacing:.14em;color:var(--dim);font-weight:800;text-transform:uppercase}
+.fcmp .lg span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbar{height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.fbar i{display:block;height:100%;border-radius:3px}
+.facts{display:flex;gap:6px;margin-top:auto;align-items:center;flex-wrap:wrap;flex:none}
+.facts .frm{margin-left:auto;font:inherit;font-size:10px;color:#6b7380;background:none;border:0;cursor:pointer}
+.fsince{font-size:8.5px;letter-spacing:.2em;color:var(--dim);font-weight:800;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* activity */
+.fact{flex:none;display:flex;align-items:center;gap:9px;padding:5px 9px;border-radius:10px;border:1px solid var(--line)}
+.fact canvas{width:clamp(22px,7vh,28px);height:clamp(22px,7vh,28px);border-radius:8px;border:1.5px solid var(--c);background:#0c0e11;flex:none}
+.fact .tx{flex:1;min-width:0;font-size:11px;color:#c9d1dc;line-height:1.3}
+.fact .tx b{color:var(--txt)} .fact .tx .m{color:var(--mc);font-weight:700} .fact .tx .gd{color:var(--gold);font-weight:800}
+.fact .tx small{display:block;font-size:9px;color:var(--dim)}
+.fact .t{font-size:9px;color:var(--dim);white-space:nowrap}
+/* Add a friend: over the menus */
+#frAdd{position:absolute;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(4,5,6,.72);backdrop-filter:blur(3px)}
+#frAdd[hidden]{display:none}
+.fsbox{width:min(640px,calc(100% - 24px));max-height:calc(100% - 16px);display:flex;gap:12px;padding:clamp(10px,3.6vh,16px);border-radius:18px;background:#0d0f12;
+  border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.6);text-align:left;overflow-y:auto}
+.fscol{flex:1;min-width:0;display:flex;flex-direction:column;gap:clamp(4px,1.4vh,7px)}
+.fscol .eyebrow{color:var(--dim);font-size:8.5px}
+.fscol h3{margin:0;font-size:clamp(15px,5vh,18px);font-weight:850}
+.fscol small{font-size:10.5px;color:var(--dim);line-height:1.4}
+.fsme{flex:0 0 38%;border-left:1px solid var(--line);padding-left:12px}
+.fboxes{position:relative;display:flex;gap:5px;cursor:text}
+.fboxes span{width:clamp(26px,9vh,34px);height:clamp(32px,11vh,42px);border-radius:9px;border:1.5px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:center;
+  font-size:clamp(15px,5vh,19px);font-weight:850}
+.fboxes span.f{border-color:var(--safe)}
+.fboxes span.at{border-color:#5b6472}
+#frInput{position:absolute;inset:0;opacity:0;width:100%;font-size:16px;border:0;background:none;color:transparent;caret-color:transparent}
+#frMsg.ok{color:var(--safe)} #frMsg.bad{color:var(--danger)}
+.frow2{display:flex;gap:6px}
+.fbig{font-size:clamp(20px,7.4vh,28px);font-weight:850;letter-spacing:.2em}
+#frQr{width:clamp(64px,24vh,96px);height:clamp(64px,24vh,96px);border-radius:10px;background:#fff;flex:none}
+#frRecent{display:flex;flex-direction:column;gap:5px}
+#frRecent .fr .ok{font-size:10.5px;color:var(--safe);white-space:nowrap}
+@media (max-height:360px){ .fsme small{display:none} }
+/* the invite bar: who, what they're playing, Join; a line counts the minute down */
+#inviteBar{position:absolute;z-index:30;left:50%;bottom:calc(var(--inB) + 6px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;
+  width:min(480px,calc(100% - 24px));padding:8px 10px 10px;border-radius:16px;background:#0d0f12;border:1.5px solid rgba(62,224,122,.5);
+  box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 24px rgba(62,224,122,.15);text-align:left}
+#inviteBar[hidden],#inviteBar [hidden]{display:none}
+#ibCv{width:34px;height:34px;border-radius:10px;border:1.5px solid var(--c,#4db2ff);background:#0c0e11;flex:none}
+.ibtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ibtx b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ibtx small{font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ibtx small .m{color:var(--mc);font-weight:700}
+.ibtm{position:absolute;left:14px;right:14px;bottom:3px;height:2px;border-radius:1px;background:var(--line);overflow:hidden}
+.ibtm i{display:block;height:100%;background:var(--safe);transition:width 1s linear}
+
+/* the chosen room's Friends' best (net/social.ts), and dots on the tiles where friends are playing */
+.fb{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:4px;margin-top:2px;flex:none}
+.fb[hidden]{display:none}
+.fb .h{font-size:8px;letter-spacing:.2em;font-weight:800;color:var(--dim);text-transform:uppercase}
+.fb .r{display:flex;align-items:center;gap:7px;font-size:10.5px;color:#c9d1dc}
+.fb .r i{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
+.rdet .fb .r b{flex:1;min-width:0;font-weight:700;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fb .r span{font-variant-numeric:tabular-nums}
+.fb .r.me b{color:#4db2ff}
+.fb .r.beat span{color:var(--gold);font-weight:800}
+.rtile .fdot{position:absolute;bottom:clamp(4px,1.4vh,6px);width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c)}
+
+/* small screens and long names: the Friends tab's rows and the card wrap rather than cut; the
+   group card scrolls when the right column is short */
+.fr .tx b,.fr .tx small,.fact .tx{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.fcmp .lg span,.fcmp .r b,.fst small,.fpv b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+#frGroup{overflow-y:auto;overscroll-behavior:contain}
+.fcode{padding-top:clamp(5px,1.8vh,10px);padding-bottom:clamp(5px,1.8vh,10px)}
+@media (max-height:400px){ #frGroup .phead{margin-bottom:0} }
+.fcd{flex-wrap:wrap;row-gap:2px}
+#frGroup .gact{flex:none}
+/* a narrow phone: a row's buttons go under the name */
+@media (max-width:700px){ .fr{flex-wrap:wrap} .fr .tx{flex:1 1 calc(100% - 44px)} .fr > .pl:first-of-type{margin-left:auto} }
+.ptext small .coin{display:inline-block;width:9px;height:9px;vertical-align:-1px;margin-right:3px}
+.ftabs .fadd .sm{display:none;font-size:14px;line-height:1}
+@media (max-width:700px){ .ftabs{gap:4px} .ftabs button{padding:4px 8px} .ftabs .fadd .lg{display:none} .ftabs .fadd .sm{display:inline} }
+@media (max-width:760px){ .fst small,.fcmp .lg span{letter-spacing:0;overflow-wrap:normal} .fst div{padding:4px 6px} }
+@media (max-width:620px){ .fst{flex-direction:column;gap:3px} .fst div{flex-direction:row;align-items:baseline;gap:6px;padding:2px 7px} }

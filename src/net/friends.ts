@@ -1,6 +1,8 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { backend } from "./backend";
 import { A, onAccount } from "./account";
+import type { Mode } from "../core/types";
+import { save, writeSave } from "../storage/save";
 
 // ---------------------------------------------------------------------------
 // FRIENDS — your friends and friend requests, and who of them is online.
@@ -20,13 +22,20 @@ export interface Friend {
 }
 /** what a player is doing, as their game tells everyone online */
 export type Activity = "menus" | "solo" | "room";
+/**
+ * What a player's game tells everyone online, every couple of seconds while it changes:
+ * `a` what they're doing; the room they're in (`m` its mode, `r` its number) or the Dungeon wing
+ * (`w`); `s` the skin they wear; their group: `p` its party, `l` its leader, `g` how many are in it;
+ * `c` rooms cleared per mode, in MODES order (for a friend's card)
+ */
+export interface Presence { a: Activity; m?: Mode; r?: number; w?: string; s?: string; p?: string; l?: string; g?: number; c?: number[] }
 export type AddResult = "sent" | "accepted" | "already" | "pending" | "not_found" | "self" | "limit" | "error";
 
 export const F = {
   list: [] as Friend[],
   loaded: false,
   /** who is online now, and what they are doing, by player id */
-  online: new Map<string, Activity>(),
+  online: new Map<string, Presence>(),
 };
 
 const listeners = new Set<() => void>();
@@ -35,7 +44,7 @@ export function onFriends(fn: () => void){ listeners.add(fn); return () => liste
 function changed(){ for (const fn of listeners) fn(); }
 
 /** the list in the order the Friends tab shows it */
-export function groupFriends(list: Friend[], online: Map<string, Activity>){
+export function groupFriends(list: Friend[], online: Map<string, unknown>){
   const byName = (a: Friend, b: Friend) => a.name.localeCompare(b.name);
   const friends = list.filter(f => f.kind === "friend");
   const isOn = (f: Friend) => online.has(f.id) || !!f.botSkill;
@@ -74,6 +83,15 @@ export async function addFriend(code: string): Promise<{ result: AddResult; name
   return r;
 }
 
+/** add someone you played with by their id (their code isn't known on this phone): as addFriend */
+export async function addFriendById(id: string): Promise<{ result: AddResult; name?: string }> {
+  const { data, error } = await backend().rpc("add_friend_id", { p_id: id });
+  if (error) { console.warn("[friends]", error); return { result: "error" }; }
+  const r = data as { result: AddResult; id?: string; name?: string };
+  if (r.id && (r.result === "sent" || r.result === "accepted")) { poke(r.id); await loadFriends(); }
+  return r;
+}
+
 export async function answerFriend(id: string, accept: boolean): Promise<boolean> {
   const { error } = await backend().rpc("answer_friend", { p_from: id, p_accept: accept });
   if (error) { console.warn("[friends]", error); return false; }
@@ -91,8 +109,8 @@ export async function removeFriend(id: string): Promise<boolean> {
 
 // ---- who is online -------------------------------------------------------------------------
 let channel: RealtimeChannel | null = null;
-let activityOf: () => Activity = () => "menus";
-let tracked: Activity | null = null;
+let presenceOf: () => Presence = () => ({ a: "menus" });
+let tracked: string | null = null;
 let visible = true;
 
 // ---- direct messages: to one player, over the same channel (invites ride on this) ----------
@@ -118,8 +136,13 @@ function join(){
   channel = backend().channel("online", { config: { presence: { key: me } } });
   channel
     .on("presence", { event: "sync" }, () => {
-      const state = channel!.presenceState<{ a: Activity }>();
-      F.online = new Map(Object.entries(state).filter(([id]) => id !== me).map(([id, metas]) => [id, metas[0]?.a ?? "menus"]));
+      const state = channel!.presenceState<Presence>();
+      F.online = new Map(Object.entries(state).filter(([id]) => id !== me)
+        .map(([id, metas]) => [id, { ...(metas[0] ?? {}), a: metas[0]?.a ?? "menus" } as Presence]));
+      // a friend's rooms cleared, kept for their card while they're offline
+      let kept = false;
+      for (const [id, pr] of F.online) if (pr.c && F.list.some(f => f.id === id)) { (save.fprog ||= {})[id] = pr.c; kept = true; }
+      if (kept) writeSave();
       changed();
     })
     .on("broadcast", { event: "direct" }, ({ payload }) => {
@@ -138,15 +161,15 @@ function syncPresence(){
     if (tracked) { channel.untrack(); tracked = null; }
     return;
   }
-  const a = activityOf();
-  if (a !== tracked) { tracked = a; channel.track({ a }); }
+  const pr = presenceOf(), key = JSON.stringify(pr);
+  if (key !== tracked) { tracked = key; channel.track(pr); }
 }
 
 function seen(){ if (A.profile) backend().rpc("seen").then(({ error }) => { if (error) console.warn("[friends]", error); }); }
 
-/** start at boot; `activity` tells what the game is showing (checked every couple of seconds) */
-export function initFriends(activity: () => Activity){
-  activityOf = activity;
+/** start at boot; `presence` tells what the game is showing (checked every couple of seconds) */
+export function initFriends(presence: () => Presence){
+  presenceOf = presence;
   onAccount(() => {
     if (A.status !== "online") return;
     join(); seen(); if (!F.loaded) loadFriends();

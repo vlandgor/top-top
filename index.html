@@ -61,7 +61,28 @@
       </div>
     </div>
     <!-- an invite to play (or why a team ended), over whichever menu is showing (invites.ts) -->
-    <div id="inviteBar" hidden><span id="ibText"></span><button class="fpill fill" id="ibJoin"></button><button class="fpill text" id="ibLater"></button></div>
+    <div id="inviteBar" hidden><canvas id="ibCv"></canvas><span class="ibtx"><b id="ibText"></b><small id="ibSub"></small></span><button class="pl fill" id="ibJoin"></button><button class="pl plg" id="ibLater"></button><span class="ibtm"><i id="ibTime"></i></span></div>
+    <!-- Add a friend: their code, and yours to share or scan (ui/friends.ts) -->
+    <div id="frAdd" hidden>
+      <div class="fsbox">
+        <div class="fscol">
+          <span class="eyebrow" data-i18n="fr.addTitle">Add a friend</span>
+          <h3 data-i18n="fr.theirCode">Their code</h3>
+          <label class="fboxes" for="frInput"><span></span><span></span><span></span><span></span><span></span><span></span>
+            <input id="frInput" maxlength="6" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send"></label>
+          <small id="frMsg"></small>
+          <div class="frow2"><button class="pl fill big" id="frSend" data-i18n="fr.send">Send request</button><button class="pl plg big" id="frClose" data-i18n="close">Close</button></div>
+          <div id="frRecent"></div>
+        </div>
+        <div class="fscol fsme">
+          <span class="eyebrow" data-i18n="fr.yourCodeShort">Your code</span>
+          <b class="fbig" id="frCode2"></b>
+          <div class="frow2"><button class="pl" id="frCopy" data-i18n="fr.copy">Copy</button><button class="pl" id="frShare" data-i18n="fr.share">Share</button></div>
+          <canvas id="frQr"></canvas>
+          <small data-i18n="fr.scanNote">A friend scans this with their phone's camera: it opens Top Top and fills in your code.</small>
+        </div>
+      </div>
+    </div>
   <!-- the main menu's tab rail, shared: it stays on the left of the menu and of every screen
        reached from it (game modes, levels, the co-op lobby, How to play); menus.ts show() -->
   <nav class="rail" id="rail">
@@ -166,6 +187,7 @@
                   <b id="rrName"></b>
                   <small id="rrGoal"></small>
                   <span class="rtags" id="rrTags"></span>
+                  <span class="fb" id="rrBest" hidden></span>
                   <small class="rpay" id="rrPay"></small>
                 </span>
                 <canvas id="rrPreview"></canvas>
@@ -173,11 +195,11 @@
             </div>
           </div>
           <div class="pright">
-            <div class="pcard dgroup">
-              <span class="phead"><span class="eyebrow" data-i18n="dg.group">Your group</span><small id="rgCount"></small></span>
-              <span class="dseats" id="rgSeats"><button class="dseat"><canvas></canvas><b></b><small></small></button><button class="dseat"><canvas></canvas><b></b><small></small></button><button class="dseat"><canvas></canvas><b></b><small></small></button><button class="dseat"><canvas></canvas><b></b><small></small></button></span>
-              <small class="dgline" id="rgLine"></small>
-              <button class="dghint rgact" id="rgAct"></button>
+            <div class="pcard dgroup" id="rGroup">
+              <span class="phead"><span class="eyebrow" data-i18n="dg.group">Your group</span><small class="gcount"></small></span>
+              <span class="dseats gseats"><button class="dseat"><canvas></canvas><b></b><small></small></button><button class="dseat"><canvas></canvas><b></b><small></small></button><button class="dseat"><canvas></canvas><b></b><small></small></button><button class="dseat"><canvas></canvas><b></b><small></small></button></span>
+              <small class="dgline gline"></small>
+              <button class="dghint rgact gact"></button>
             </div>
             <button class="ptogether" id="bRoomGo">
               <span class="pshine"></span>
@@ -210,16 +232,31 @@
         <!-- Friends: requests, online, offline and sent in one list (built in friends.ts); your code
              and add-by-code on the right -->
         <div class="pane" id="pFriends">
-          <div id="frList"></div>
-          <aside id="frSide">
-            <span class="eyebrow" data-i18n="fr.yourCode">Your friend code</span>
-            <b id="frCode"></b>
-            <div class="frlinks"><button id="frCopy" data-i18n="fr.copy">Copy</button><button id="frShare" data-i18n="fr.share">Share</button></div>
-            <label class="eyebrow" for="frInput" data-i18n="fr.addByCode">Add by code</label>
-            <input id="frInput" maxlength="6" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123">
-            <button class="fpill fill big" id="frSend" data-i18n="fr.send">Send request</button>
-            <small id="frMsg"></small>
-          </aside>
+          <div class="dlist fpanel">
+            <div class="ftabs" id="frTabs">
+              <button data-tab="friends"></button><button data-tab="requests"></button><button data-tab="activity"></button>
+              <span class="grow"></span>
+              <button class="fadd" id="frAddBtn"></button>
+            </div>
+            <div class="fscroll" id="frList"></div>
+          </div>
+          <div class="pright">
+            <button class="pcard fcode" id="frCodeCard">
+              <span class="phead"><span class="eyebrow" data-i18n="fr.yourCode">Your friend code</span></span>
+              <span class="fcd"><b id="frCode"></b><span id="frCodeHint"></span><span id="frShareBtn" data-i18n="fr.share">Share</span></span>
+            </button>
+            <div class="pcard dgroup" id="frGroup">
+              <span class="phead"><span class="eyebrow" data-i18n="dg.group">Your group</span><small class="gcount"></small></span>
+              <span class="dseats gseats"><button class="dseat"><canvas></canvas><b></b><small></small></button><button class="dseat"><canvas></canvas><b></b><small></small></button><button class="dseat"><canvas></canvas><b></b><small></small></button><button class="dseat"><canvas></canvas><b></b><small></small></button></span>
+              <small class="dgline gline"></small>
+              <button class="dghint rgact gact"></button>
+            </div>
+            <button class="ptogether" id="bFrPlay">
+              <span class="pshine"></span>
+              <span class="picon"><svg viewBox="0 0 20 20"><path d="M6 4.2v11.6c0 .7.8 1.1 1.4.7l8.6-5.8c.5-.4.5-1.1 0-1.4L7.4 3.5c-.6-.4-1.4 0-1.4.7z" fill="currentColor"/></svg></span>
+              <span class="ptext"><b data-i18n="menu.together">Play together</b><small id="frPlaySub"></small></span>
+            </button>
+          </div>
         </div>
         <!-- Settings: the sections on the left, the open one on the right (built in settings.ts) -->
         <div class="pane" id="pSet">

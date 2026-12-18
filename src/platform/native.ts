@@ -2,7 +2,7 @@ import { resumeAudio, sfx, suspendAudio } from "../audio/audio";
 import { isEndless, S } from "../game/session";
 import { A, connect } from "../net/account";
 import { M } from "../game/match";
-import { back, goMenu, pauseAny, roomPaused, unpause } from "../ui/menus";
+import { back, goMenu, openAddLink, pauseAny, roomPaused, unpause } from "../ui/menus";
 import { goRooms } from "../ui/rooms";
 
 // ---- inside the Android app (Capacitor). in a plain browser this does nothing.
@@ -24,4 +24,7 @@ export function initNative(){
   App.addListener("backButton", () => { sfx("click"); onBack(); });
   App.addListener("pause", () => { if (S.screen === "play" || M.active) pauseAny(); suspendAudio(); });
   App.addListener("resume", () => { resumeAudio(); if (A.status === "offline") connect(); });
+  // a friend's add link (their QR code, scanned): Add a friend with their code filled in
+  App.addListener("appUrlOpen", (e: { url: string }) => { openAddLink(e.url); });
+  App.getLaunchUrl?.().then(r => { if (r?.url) openAddLink(r.url); }).catch(() => {});
 }

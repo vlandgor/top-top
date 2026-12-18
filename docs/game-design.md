@@ -269,6 +269,8 @@ stay, with Back in the top line.
 - **Reached from** the Play tab: a mode in its Rooms panel opens that mode's rooms, the panel's
   heading opens the modes, its button plays your next room (with a group it opens that room
   first, so everyone sees it), and the Team card opens the modes with your group.
+- **Friends' best:** under the chosen room's details, the best three times at your group's size
+  among groups with you or a friend (see Online: friends); dots on tiles where friends play now.
 - **Online:** the group's leader (whoever invited) sends what their Rooms screen shows to the
   group (`pick`). A guest sees the same mode and room, the leader's name on the chosen tile, and
   an outlined *Leader picks* in place of Play; *Leave group* under the seats. The leader's Play
@@ -501,29 +503,76 @@ sign-in now, friends and online rooms next. Schema changes live in `supabase/mig
 
 ## Online: friends
 
-The main menu's **Friends** tab (`src/ui/friends.ts`, `src/net/friends.ts`): one list with the
-action on each row, and your code beside it.
+The main menu's **Friends** tab (`src/ui/friends.ts`, `src/net/friends.ts`), laid out like the
+Rooms screen: the list in a panel on the left, your code, your group and Play together on the
+right.
 
-- **The list:** *Requests* (Accept / Decline, newest first), *Online* (with what they're doing:
-  in the menus, playing solo, in a co-op room, and Invite), *Offline* (last seen, most recent
-  first), and *Sent* (Cancel). Tapping a friend shows **Remove** in place of Invite. A red
-  badge on the tab counts requests waiting for you; the top line counts friends online.
-- **Beside it:** your friend code with Copy (and Share where the phone offers it), and **Add by
-  code**: six characters, letters and digits without 0 / O / 1 / I. Adding someone who already
-  asked you makes you friends at once. The line under it says what happened.
-- **Invite** puts the friend into the lobby's first open seat (or a plain bot's) and opens the
-  lobby. A test bot sits down at once under its own name; a person's seat says *Invited ·
-  waiting…* until they join, decline, or a minute passes.
+- **Three tabs** across the panel, and **+ Add friend** (just "+" on a narrow phone):
+  - *Friends:* requests to you pinned on top (gold outline, Accept / Decline); then *Online*:
+    each friend's boots in their colour and the skin they wear, and what they're doing, in the
+    mode's colour (*In Collect All · Room 7 · group of 2*, *In the Dungeon · The Threshold*, *In
+    the menus*, or in green *In your group*), with **Invite**, and **Ask to join** when they're
+    in a group that isn't yours and isn't full; then *Offline* (last seen, and how many rooms
+    you played together); then one line for requests you sent (it opens Requests).
+  - *Requests:* to you, and sent by you (Cancel). A gold badge counts the ones to you; the rail's
+    Friends tab has the same count.
+  - *Activity:* what friends did in the last two weeks, newest first (`src/ui/feed.ts`): a first
+    clear of a room (its time, alone or the group's size, and **beat your time by …** in gold
+    when their group was quicker than your best at that size), a boss beaten, a mode unlocked,
+    a Dungeon wing cleared.
+- **A friend's card:** tapping a friend opens it in the panel: their boots stepping, name and
+  what they're doing; *friends since*; **played together / cleared together / bosses** (counted
+  on your phone, `save.together`, from every room and wing you finish with them); their rooms
+  cleared per mode next to yours (sent with their online status, and kept on your phone for
+  when they're offline); **Invite to group**, **Ask to join**, and a quiet *Remove friend*.
+- **Right side:** your friend code (tap to copy; Share where the phone offers it), **your group**
+  (the same card as on the Rooms screen, `src/ui/group.ts`: tap a friend's seat to remove them,
+  an open seat or *+ Invite a friend* opens Add a friend), and **Play together** (the Dungeon,
+  as on the Play tab).
+- **Add a friend** (a panel over the menu): their code in six boxes (letters and digits without
+  0 / O / 1 / I; adding someone who already asked you makes you friends at once), Send request;
+  *Played with you recently*: people from other phones you finished a room or wing with, not
+  friends yet, with Add (by their id, `add_friend_id`). Beside it your code with Copy, Share,
+  and a **QR code** of `toptop://add/<code>`: scanned with a phone's camera it opens Top Top
+  (Android: an intent filter on the `toptop://add` link) with Add a friend and the code filled
+  in. The web build takes `?add=<code>` the same way.
+- **Invite** puts the friend into your group's first open seat; nothing else changes on screen,
+  the group card shows them. A test bot sits down at once under its own name; a person's seat
+  says *invited…* until they join, decline, or a minute passes.
+- **Ask to join:** you send the group's leader an ask; they see *Mira asks to join your group*
+  in the invite bar with **Let in**, which invites you, and the invite you asked for is taken
+  at once: you land in their group on the Rooms screen.
+- **The invite bar**, at the bottom of any menu: the inviter's boots in their colour and skin,
+  *Oksana invites you to play*, what their group is playing (*Collect All · Room 7 · 2 of 4 in
+  the group*), Join / Not now, and a line counting the minute down. Asks to join your group
+  show the same way, and so does why a group ended for you (with OK).
 - **Test bots** (until there is a second phone to test with): **Pip** (Rookie, code `TEST22`),
   **Juno** (Regular, `TEST33`) and **Bolt** (Pro, `TEST44`). Anyone can add them; they accept at
   once, always show online, and in a room the game's own bot plays them at their skill. Remove
   them before release.
 - **In the database:** `friend_links`, one row per pair (pending or accepted). Every change goes
-  through functions that check who is asking (`add_friend`, `answer_friend`, `remove_friend`,
-  `my_friends`); a player can have at most 50 requests waiting.
-- **Who is online:** one Realtime presence channel. Every player tracks what they're doing
-  (checked every 2 s); a hidden app leaves and stamps *last seen*. After a change, a player
-  pokes the other on the same channel so their list reloads at once.
+  through functions that check who is asking (`add_friend`, `add_friend_id`, `answer_friend`,
+  `remove_friend`, `my_friends`); a player can have at most 50 requests waiting.
+- **Who is online:** one Realtime presence channel. Every player's game tracks, every 2 s while
+  it changes: what they're doing, the room (mode and number) or wing they're in, the skin they
+  wear, their group (party, leader, size) and their rooms cleared per mode
+  (`Presence` in `net/friends.ts`). A hidden app leaves and stamps *last seen*. After a change,
+  a player pokes the other on the same channel so their list reloads at once.
+
+### Best times and activity
+
+`supabase/migrations/..._friends_social.sql`, `src/net/social.ts`. Nothing waits on these:
+offline they're skipped.
+
+- **Every clear of a room** is sent with its group's players (alone: just you; a group: by the
+  leader, or the phone playing alone with test bots). `room_clears` keeps each group's best per
+  room and size (`record_clear`). The chosen room's card on the Rooms screen shows **Friends'
+  best** at your group's size: the best three groups with you or a friend in them
+  (`friends_best`), yours in blue, a quicker one's time in gold. Cached for a minute.
+- **Friends on the board:** a dot in a friend's colour on the tile of the room they're playing.
+- **Activity** (`activity`, `post_activity`, `friends_activity`): a first clear of a room (or the
+  boss, room 10), a mode unlocked, a wing cleared; at most 200 a day per player. Only friends
+  read it.
 
 ## Online: playing together
 

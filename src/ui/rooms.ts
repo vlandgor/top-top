@@ -6,15 +6,19 @@ import { parseLevel } from "../levels/parse";
 import { newRun } from "../game/rules";
 import { endlessOpen, isCleared, isOpen, rewardNow, TICK_MS } from "../game/session";
 import { roomFeeNow, roomRewardNow, clearedBefore } from "../game/match";
-import { drawPreview, drawSeat } from "../render/draw";
-import { ACCENT, C, PLAYER_COLORS } from "../render/theme";
+import { drawPreview } from "../render/draw";
+import { ACCENT, PLAYER_COLORS } from "../render/theme";
 import { save, writeSave } from "../storage/save";
 import { canUnlock, coins, ownsMode, unlockMode } from "../storage/wallet";
 import { levelName, listOf, num, t, tn } from "../i18n";
-import { onPartyMsg, P, partySend } from "../net/party";
+import { myId, onPartyMsg, P, partySend } from "../net/party";
+import { bestNow, friendsBest, postActivity } from "../net/social";
+import { F } from "../net/friends";
+import { colorOf } from "./friends";
 import { $, fitCanvasEl, goMenu, play, playEndless, screenOn } from "./menus";
 import { fitSoon } from "./fit";
-import { groupSeats, isGuest, leaderName, leaveGroup, onGroup, removeSeat, roomFacts, roomGoal, startRoom, teamShort, teamSize, withPeople } from "./room";
+import { isGuest, leaderName, onGroup, roomFacts, roomGoal, startRoom, teamShort, teamSize, withPeople } from "./room";
+import { drawGroupCard, initGroupCard, renderGroupCard } from "./group";
 
 // ---------------------------------------------------------------------------
 // ROOMS — the single rooms: 10 per mode, played alone or with your group (levels/rooms.ts).
@@ -137,12 +141,15 @@ function renderRooms(){
   const grid = $("rGrid"); grid.innerHTML = "";
   grid.style.setProperty("--c", ACCENT[mode]);
   list.forEach((d, i) => {
-    const open = owned && isOpen(d), done = isCleared(d.id), boss = isBoss(d), sel = d.id === def.id;
+    const done = isCleared(d.id), open = owned && (isOpen(d) || done), boss = isBoss(d), sel = d.id === def.id;
     const b = document.createElement("button");
     b.className = "rtile" + (done ? " done" : "") + (!open ? " lk" : "") + (boss ? " boss" : "") + (sel ? " sel" : "");
     const mark = done ? `<span class="ck">✓</span>` : !open ? `<span class="lki">${LOCK}</span>` : boss ? `<span class="crown">${t("rm.boss").toUpperCase()}</span>` : "";
     const pick = isGuest() && sel ? `<span class="pick" style="--p:${PLAYER_COLORS[0]}">${esc(leaderName())}</span>` : "";
-    b.innerHTML = `<span class="n">${i + 1}</span><small>${open || done ? levelName(d) : boss ? t("rm.boss") : ""}</small>${pick || mark}`;
+    // friends playing this room right now: a dot each, in their colour
+    const here = [...F.online].filter(([, pr]) => pr.m === mode && pr.r === i + 1).slice(0, 3)
+      .map(([id], k) => `<i class="fdot" style="--c:${colorOf(id)};right:${6 + k * 9}px"></i>`).join("");
+    b.innerHTML = `<span class="n">${i + 1}</span><small>${open || done ? levelName(d) : boss ? t("rm.boss") : ""}</small>${pick || mark}${here}`;
     b.setAttribute("aria-label", t("lv.aria", { n: i + 1, name: levelName(d) }));
     // tap picks a room; tapping the picked one again plays it
     b.onclick = () => {
@@ -165,27 +172,38 @@ function renderRooms(){
   $("rrPay").innerHTML = !owned || !open ? "" : prize > 0
     ? COIN + t(n > 1 ? (clearedBefore(def) ? "lv.prizeAgainEach" : "lv.prizeFirstEach") : "lv.prizeFirst", { n: num(prize) })
     : t("lv.prizeNone");
+  renderBest(def, n);
   showPreview(def);
+}
+
+/** Friends' best on the chosen room, at your group's size: the best three groups with you or a friend in them */
+function renderBest(def: LevelDef, n: number){
+  const box = $("rrBest"), list = bestNow(def.id, n);
+  if (list === null) {
+    box.hidden = true;
+    friendsBest(def.id, n).then(l => { if (l.length && roomsOn() && view === "rooms" && chosenRoom().id === def.id && teamSize() === n) render(); });
+    return;
+  }
+  box.hidden = !list.length;
+  if (!list.length) return;
+  const me = myId(), mine = list.find(b => b.mine)?.ticks ?? Infinity;
+  const who = (b: { names: string[]; players: string[] }) => b.players.map((p, k) => p === me ? t("rm.you") : esc(b.names[k] ?? "?"))
+    .sort((a, b) => (a === t("rm.you") ? -1 : b === t("rm.you") ? 1 : 0)).join(" & ");
+  const secs = (ticks: number) => { const s = ticks * TICK_MS / 1000; return s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}` : t("secs", { n: s.toFixed(1) }); };
+  box.innerHTML = `<span class="h">${n > 1 ? t("rm.bestGroup", { n }) : t("rm.bestSolo")}</span>` + list.map(b => {
+    const c = b.mine ? "#4db2ff" : colorOf(b.players.find(p => p !== me) ?? "");
+    return `<span class="r${b.mine ? " me" : b.ticks < mine ? " beat" : ""}" style="--c:${c}"><i></i><b>${who(b)}</b><span>${secs(b.ticks)}</span></span>`;
+  }).join("");
 }
 
 /** your group: the seats, a line on what it means here, and one action */
 function renderGroup(){
-  const seats = groupSeats(), guest = isGuest(), n = teamSize();
-  $("rgCount").textContent = `${n} / 4`;
-  $("rgSeats").querySelectorAll<HTMLElement>(".dseat").forEach((el, i) => {
-    const s = seats[i];
-    el.dataset.seat = s ? String(s.seat) : "";
-    el.querySelector("b")!.textContent = !s ? "" : s.kind === "you" ? t("rm.you") : s.name;
-    el.querySelector("small")!.textContent = !s ? "" : s.kind === "invited" ? t("rm.invited")
-      : (s.kind === "you" && !guest) || s.kind === "host" ? t("rm.leader") : t("rm.friend");
-  });
-  const def = chosenRoom();
+  const n = teamSize(), def = chosenRoom();
   const { lights, lives } = roomFacts(def);
-  $("rgLine").innerHTML = guest ? t("rm.guestLine", { name: esc(leaderName()) })
+  renderGroupCard($("rGroup"), isGuest() ? t("rm.guestLine", { name: esc(leaderName()) })
     : view === "modes" ? (n > 1 ? t("rm.adaptN", { n }) : t("rm.adaptSolo"))
     : n === 1 ? t("rm.soloLine")
-    : def.mode === "collect" || def.mode === "sequence" ? t("rm.groupLights", { n, lights, lives }) : t("rm.groupLine", { n, lives });
-  $("rgAct").textContent = guest ? t("rm.leave") : t("rm.invite");
+    : def.mode === "collect" || def.mode === "sequence" ? t("rm.groupLights", { n, lights, lives }) : t("rm.groupLine", { n, lives }));
 }
 
 /** the main button: Choose a room / Play / Unlock, or, for a guest, the leader picks */
@@ -225,7 +243,7 @@ function renderButton(){
 /** the main button, or a second tap on the chosen room */
 function go(){
   if (isGuest()) return;
-  if (!ownsMode(mode)) { if (unlockMode(mode)) render(); return; }
+  if (!ownsMode(mode)) { if (unlockMode(mode)) { postActivity("unlock", { mode }); render(); } return; }
   if (view === "modes") { view = "rooms"; render(); sendPick(); return; }
   const def = chosenRoom();
   if (!isOpen(def)) return;
@@ -287,19 +305,7 @@ function showPreview(def: LevelDef){
 
 /** every frame while the pane shows: the seats stepping, the preview's hazards running */
 export function drawRooms(now: number){
-  const seats = groupSeats();
-  $("rgSeats").querySelectorAll("canvas").forEach((cv, i) => {
-    const f = fitCanvasEl(cv), s = seats[i];
-    if (!f) return;
-    const color = s?.color ?? null;
-    cv.classList.toggle("on", !!color); cv.classList.toggle("open", !color);
-    cv.style.setProperty("--c", color ?? "");
-    if (color) drawSeat(f.c, f.w, f.h, color, i, now);
-    else {
-      f.c.clearRect(0, 0, f.w, f.h); f.c.fillStyle = C.dim; f.c.font = `600 ${Math.round(f.h * 0.42)}px ui-sans-serif,system-ui`;
-      f.c.textAlign = "center"; f.c.textBaseline = "middle"; f.c.fillText(s ? "…" : "+", f.w / 2, f.h / 2 + 1);
-    }
-  });
+  drawGroupCard($("rGroup"), now);
   const cv = $<HTMLCanvasElement>(view === "modes" ? "rmPreview" : "rrPreview");
   const f = fitCanvasEl(cv);
   if (f && preview) drawPreview(f.c, f.w, f.h, preview.run, now - preview.t0, TICK_MS);
@@ -314,17 +320,5 @@ export function initRooms(){
   // the group changed: draw it again, and a newcomer gets the leader's screen
   onGroup(() => { if (!isGuest()) leaderPick = null; render(); sendPick(); });
   $("bRoomGo").addEventListener("click", () => { sfx("click"); go(); });
-  $("rgAct").addEventListener("click", () => {
-    sfx("click");
-    if (isGuest()) { if (leaveGroup()) goMenu("play"); }
-    else goMenu("friends");
-  });
-  $("rgSeats").addEventListener("click", e => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>(".dseat");
-    if (!el || isGuest()) return;
-    if (!el.dataset.seat) { sfx("click"); goMenu("friends"); return; }       // an open seat: invite someone
-    const seat = Number(el.dataset.seat);
-    if (seat > 0) { sfx("click"); removeSeat(seat); }
-    else goMenu("friends");
-  });
+  initGroupCard($("rGroup"), () => goMenu("friends"));
 }
