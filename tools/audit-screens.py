@@ -14,7 +14,8 @@ SIZES = [(568,320),(640,360),(740,360),(844,390),(932,430),(1024,600),(1280,800)
 LANGS = sys.argv[2].split(",") if len(sys.argv) > 2 else ["en","uk","fr","es","de"]
 SHOTS = len(sys.argv) > 1 and sys.argv[1] == "shots"
 IMPORTS = """const U=await import('/src/ui/menus.ts'),R=await import('/src/ui/room.ts'),L=await import('/src/levels/levels.ts'),
-RM=await import('/src/levels/rooms.ts'),G=await import('/src/game/session.ts'),MT=await import('/src/game/match.ts'),H=await import('/src/ui/howto.ts');"""
+RM=await import('/src/levels/rooms.ts'),G=await import('/src/game/session.ts'),MT=await import('/src/game/match.ts'),H=await import('/src/ui/howto.ts'),
+D=await import('/src/ui/dungeon.ts');"""
 STATES = {
  "menu-play": "U.goMenu('play')",
  "menu-boots": "U.goMenu('boots')",
@@ -35,6 +36,9 @@ STATES = {
  "endless-hud": "U.playEndless(true)",
  "endless-over": "U.playEndless(true); G.S.onEndlessOver()",
  "menu-play-done": "U.goMenu('play')",
+ "dungeon": "D.goDungeon()",
+ "dungeon-search": "D.goDungeon(true)",
+ "dungeon-ready": "D.goDungeon(); D.formGroupNow()",
  "room-hud": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<40;i++) MT.updateMatch(0.125)",
  "room-over": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<6000 && MT.M.active;i++) MT.updateMatch(0.125)",
 }

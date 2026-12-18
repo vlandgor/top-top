@@ -33,7 +33,8 @@ function untilTomorrow(): string {
   const mins = Math.max(1, Math.ceil(msToTomorrow() / 60000)), h = Math.floor(mins / 60), m = mins % 60;
   return h ? t("dur.hm", { h, m }) : t("dur.m", { m });
 }
-import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, menuSeats, startRoom, startWingTeam, syncRoomHud, teamChip, teamShort, teamSize, withPeople } from "./room";
+import { againRoom, drawLobby, goLobby, isGuestInRoom, lobbyBack, initRoom, roomBest, roomFacts, roomGoal, roomLevels, menuSeats, startRoom, syncRoomHud, teamChip, teamShort, teamSize, withPeople } from "./room";
+import { drawDungeon, dungeonOn, goDungeon, leaveDungeonPane } from "./dungeon";
 
 // ---------------------------------------------------------------------------
 // MENUS — one overlay, one screen at a time, plus the in-game HUD.
@@ -107,6 +108,7 @@ let tab: Tab = "play";
 export function goMenu(which: Tab = "play"){
   S.screen = "menu"; S.run = null; leaveLevel(); leaveMatch(); setAccent(SAFE);
   tab = which;
+  leaveDungeonPane();
   leaveFriends();
   for (const k of Object.keys(TABS) as Tab[]) $(TABS[k].pane).classList.toggle("on", k === which);
   markTab(which);
@@ -135,26 +137,20 @@ interface Feature {
 }
 const FEATURED: Feature[] = [
   {
-    // the Dungeon's first wing: alone, or with the team in the lobby (you and bots, for now)
+    // the Dungeon's first wing: opens the Dungeon screen, where a group of 4 is found to play it
     show: () => WINGS.length > 0,
     tag: () => t("dg.tag"),
     name: () => wingName(WINGS[0]),
     sub: () => dungeonLine(WINGS[0]),
-    who: () => teamSize() >= 2 ? t("dg.team", { n: teamSize() }) : t("dg.alone"),
+    who: () => t("dg.groupOf4"),
     btn: () => t(save.wings?.[WINGS[0].id] ? "dg.continue" : save.wingsDone?.[WINGS[0].id] ? "dg.again" : "dg.enter"),
     color: "#ffffff",
-    open: () => enterDungeon(WINGS[0]),
+    open: () => { sfx("click"); goDungeon(); },
     draw: (c, w, h, now) => drawWingMap(c, w, h, now, mySkin(), WINGS[0], save.wings?.[WINGS[0].id] ?? null, save.wingsDone?.[WINGS[0].id] ?? null),
   },
 ];
 const featured = () => FEATURED.find(f => f.show());
 
-/** into the Dungeon: with the lobby's team when there is one, else alone */
-function enterDungeon(w: WingDef){
-  sfx("click");
-  if (teamSize() >= 2 && !isGuestInRoom()) startWingTeam(w);
-  else playWing(w);
-}
 /** where you are in a wing, for the Play tab: not started, in a room, or cleared */
 function dungeonLine(w: WingDef): string {
   const st = save.wings?.[w.id], done = save.wingsDone?.[w.id];
@@ -246,6 +242,7 @@ function drawMenu(){
   if (tab === "settings") { drawSettings(); return; }
   if (tab === "friends") return;
   const now = performance.now() / 1000;
+  if (dungeonOn()) { drawDungeon(now); return; }
   // the featured item draws above its name and button
   const st = fitCanvas("menuStage"), f = featured();
   if (st && f) {
@@ -342,7 +339,7 @@ function features(m: Mode): string[] {
 function fitCanvas(id: string): { c: CanvasRenderingContext2D; w: number; h: number } | null {
   return fitCanvasEl($<HTMLCanvasElement>(id));
 }
-function fitCanvasEl(cv: HTMLCanvasElement): { c: CanvasRenderingContext2D; w: number; h: number } | null {
+export function fitCanvasEl(cv: HTMLCanvasElement): { c: CanvasRenderingContext2D; w: number; h: number } | null {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return null;
@@ -674,7 +671,7 @@ export function showWingResults(def: WingDef, st: WingState, hits: number){
   $("winTime").textContent = `${st.gems.length}/${gemsIn(def)}`;
   $("winAttempts").textContent = String(hits);
   $("bNext").style.display = "none";
-  $("bRetry").textContent = t("wing.again");
+  $("bRetry").textContent = t(M.wing ? "dg.findNew" : "wing.again");
   $("bWinLevels").textContent = t("back");
   show("sWin");
 }
@@ -710,7 +707,8 @@ export function initMenus(){
   initFriendsTab();
   // a new language: the whole main menu again, still on Settings
   onLanguage(() => goMenu("settings"));
-  on("bCoop", goLobby);
+  // Play together: choose a dungeon and find a group (ui/dungeon.ts); the team card opens the lobby
+  on("bCoop", () => goDungeon());
   on("bTeam", goLobby);
   // the rooms' button plays where you're up to (all cleared: that mode's levels)
   on("bContinue", () => { const at = continueAt(); if (at.def) play(at.def); else goLevels(at.mode, false); });
@@ -766,10 +764,10 @@ export function initMenus(){
   on("bEnMenu", () => goMenu());
   on("bNext", () => { const n = S.def && nextLevel(S.def); if (n) play(n); });
   on("bRetry", () => {
-    if (M.wing) { startWingTeam(M.wing.def, true); return; }
+    if (M.wing) { goDungeon(true); return; }
     if (S.wing) { playWing(S.wing.def, true); return; }
     S.attempt++; play(S.def!);
   });
-  on("bWinLevels", () => { if (S.wing || M.wing) goMenu(); else goLevels(S.def?.mode, false); });
+  on("bWinLevels", () => { if (M.wing) goDungeon(); else if (S.wing) goMenu(); else goLevels(S.def?.mode, false); });
   S.onWingNote = wingNote;
 }

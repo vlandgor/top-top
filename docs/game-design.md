@@ -138,6 +138,35 @@ key, a gem); south to the optional Hidden Cellar (a gem); east, once you have th
 Antechamber (a rest) and The Warden (the boss: 40 beats, waves with gaps leading to a 3 × 2 safe
 island in the middle, then rings going out from it, with a sentry walking the edge).
 
+
+### Finding a group
+
+A dungeon is played by a group of 4. **Play together** (and the Play tab's Dungeon) opens the
+**Dungeon** screen, a pane of the main menu with a Back in its top line:
+
+- **Left:** the dungeons. A wing's card shows its map (as on the Play tab), its rooms, boss and
+  gems, and your progress; under it the next wing, locked until this one is cleared, and *More
+  coming soon*.
+- **Right**, where the Play tab has the team: **Your group** (you, then the friends in your lobby,
+  then the players found; the lobby's plain bots don't come) and the **main button**, the same
+  size and place as Play together on every screen. It says **Find group** (*3 to find*), or
+  **Enter** when your party is already 4.
+- **Searching:** the button turns into **Finding group** (outlined, a spinner, the clock; tap to
+  cancel), the seats fill one by one with a short delay each (1.5–4.5 s for the first, 2–7 s
+  after; *Mira joined the group*), and a pill in the top line shows the search on every tab, so you
+  can look around meanwhile. Going into a level stops the search.
+- **Group found:** a ready check over whichever menu is showing: the group's seats, ticked as each
+  is ready (found players in a moment), **Leave**, and **Ready** with 10 seconds on it. Everyone
+  ready: the group goes in, at your place in the wing (the leader's progress). Not ready in time:
+  the found players go and the search starts over.
+- **After:** leaving the wing, or its results, brings you back to the Dungeon screen; the found
+  players leave the group. The results' button is *Find a new group*.
+
+For now the players found are **bots with names** (*bot* under their name), at the top skill
+mostly. Friends from another phone can't play a dungeon yet: with one in your lobby, Find group
+waits for that. `src/game/matchmaking.ts` is the search (pure, tested in tests/matchmaking.test.ts),
+`src/ui/dungeon.ts` the screen, the pill and the ready check.
+
 ## Modes
 
 | Mode | Accent | Goal |

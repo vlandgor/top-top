@@ -15,6 +15,7 @@ import { initNamePanel } from "./ui/name";
 import { initCanvas, resize } from "./render/canvas";
 import { draw } from "./render/draw";
 import { drawPreviews, goMenu, initMenus, syncHud } from "./ui/menus";
+import { initDungeon, tickDungeon } from "./ui/dungeon";
 
 // boot: wire inputs and screens, then run the frame loop. Game time moves in fixed ticks
 // inside update(); drawing happens once per animation frame.
@@ -23,6 +24,7 @@ function loop(ts: number){
   const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0; last = ts;
   update(dt);
   updateMatch(dt);
+  tickDungeon();
   updateMusic(transport());
   draw();
   syncHud();
@@ -57,7 +59,7 @@ function lockLandscape(){
 lockLandscape();
 window.addEventListener("pointerdown", lockLandscape, { once: true });
 
-initI18n(); initAudio(); setTickMs(TICK_MS); initCanvas(); initControls(); initMenus(); initNative(); initDev();
+initI18n(); initAudio(); setTickMs(TICK_MS); initCanvas(); initControls(); initMenus(); initDungeon(); initNative(); initDev();
 // what friends see you doing; set up before signing in so the first presence is right
 initFriends(() => M.active ? "room" : S.screen === "play" || S.screen === "paused" || S.screen === "won" ? "solo" : "menus");
 initParty(); initInvites(); initNamePanel();

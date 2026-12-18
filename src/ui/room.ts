@@ -2,8 +2,8 @@ import type { LevelDef } from "../core/types";
 import { sfx } from "../audio/audio";
 import type { SkillId } from "../game/bot";
 import type { Boot } from "../core/types";
-import { bestKey, hostOver, leaveMatch, M, payRoom, PLAYER_COLORS, remotePress, restartMatch, startMatch, startOnline, startWingMatch, takeOver, type Final, type MatchNet, type Slot } from "../game/match";
-import type { WingDef } from "../game/wing";
+import { bestKey, hostOver, leaveMatch, M, payRoom, PLAYER_COLORS, remotePress, restartMatch, startMatch, startOnline, takeOver, type Final, type MatchNet, type Slot } from "../game/match";
+import type { Member } from "../game/matchmaking";
 import { coins } from "../storage/wallet";
 import { beatsLeft, roomMet, teamLives } from "../game/room";
 import { TICK_MS } from "../game/session";
@@ -17,6 +17,7 @@ import { A } from "../net/account";
 import { INVITE_MS, invite, leave, myId, netNow, onHosting, onParty, onPartyMsg, P, partySend, publishLobby, uninvite, type SeatWire } from "../net/party";
 import { $, goLevels, goMenu, goModes, screenOn, setAccent, show, showWingResults, toast, wingName, wingNote, type Tab } from "./menus";
 import { fitHud } from "./fit";
+import { goDungeon } from "./dungeon";
 
 // ---------------------------------------------------------------------------
 // ROOM UI — the co-op lobby, the in-room HUD and the results screen.
@@ -90,6 +91,19 @@ function slots(): Slot[] {
 }
 /** how many are in the team the lobby has set up */
 export const teamSize = () => view().filter(playing).length;
+
+/**
+ * Your party for a dungeon (game/matchmaking.ts): you, and the friends in your lobby. The lobby's
+ * plain bots don't come: the open seats are found. `online` says whether a friend plays from
+ * another phone (or you joined someone's lobby), which dungeons can't do yet
+ */
+export function dungeonParty(): { party: Member[]; online: boolean } {
+  const me: Member = { kind: "you", name: A.profile?.name || t("dg.you"), skill: "normal" };
+  const friends = view().filter(v => v.kind === "person" || v.kind === "botFriend" || v.kind === "host")
+    .map((v): Member => ({ kind: "friend", name: "name" in v && v.name ? v.name : "", skill: "skill" in v && v.skill ? v.skill : "hard" }));
+  const online = P.role === "guest" || view().some(v => v.kind === "person" || v.kind === "host");
+  return { party: [me, ...friends], online };
+}
 /** friends from other phones are in your team: the rooms are played online */
 const together = () => P.role === "host" && others.some(isPerson);
 /** the colour each seat will play in: filled seats take the colours in order */
@@ -366,14 +380,6 @@ export function leaveTogether(){ leaveMatch(); leave(); goMenu(); }
 export const isGuestInRoom = () => !!M.net && !M.host;
 
 // ---- in the room ----------------------------------------------------------------------------
-// ---- the Dungeon with the team (game/match.ts startWingMatch) -----------------------------------
-/** play a wing with the lobby's team (you and bots, on this phone for now) */
-export function startWingTeam(w: WingDef, fresh = false){
-  if (teamSize() < 2 || P.role === "guest") return;
-  startWingMatch(w, slots(), fresh);
-  enterRoom();
-}
-
 /** show the board for a (re)started match */
 export function enterRoom(){
   const d = M.def!;
@@ -460,7 +466,7 @@ export function againRoom(){
 }
 /** from a room (results or pause) back to that mode's co-op levels */
 export function roomLevels(){
-  if (M.wing) { leaveMatch(); goMenu(); return; }
+  if (M.wing) { leaveMatch(); goDungeon(); return; }
   if (isGuestInRoom()) { leaveTogether(); return; }
   stopTogether();
   const m = M.def?.mode; leaveMatch(); goLevels(m, true);

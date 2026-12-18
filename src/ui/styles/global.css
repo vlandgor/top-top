@@ -622,6 +622,86 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .nprow{display:flex;justify-content:flex-end;gap:10px}
 .nprow .big{min-width:110px}
 
+/* ---- the Dungeon (ui/dungeon.ts): the dungeons on the left, your group and the main button on
+   the right, where the Play tab has them ---- */
+.mback{flex:none;width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--txt);font:inherit;font-size:16px;line-height:1;cursor:pointer}
+.mback[hidden]{display:none}
+#pDungeon{display:none;flex-direction:row;gap:clamp(6px,1.4vw,10px);padding-bottom:clamp(4px,2vh,12px)}
+#pDungeon.on{display:flex}
+.dlist .phead .eyebrow{color:var(--dim)}
+.dlist{flex:1;min-width:0;display:flex;flex-direction:column;gap:clamp(5px,1.6vh,8px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(7px,2.4vh,12px) clamp(9px,1.6vw,13px)}
+#dgWings{flex:1;min-height:0;display:flex;flex-direction:column;gap:clamp(5px,1.6vh,8px)}
+.dwing{position:relative;flex:1 1 60%;min-height:0;display:flex;align-items:stretch;gap:10px;padding:clamp(8px,2.6vh,13px) clamp(9px,1.6vw,13px);
+  border-radius:12px;border:1.5px solid var(--line);background:linear-gradient(160deg,rgba(255,255,255,.03),transparent 60%);color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.dwing.sel{border-color:var(--safe);box-shadow:0 0 16px rgba(62,224,122,.14)}
+.dwtext{flex:0 1 46%;min-width:0;display:flex;flex-direction:column;gap:clamp(2px,.8vh,4px)}
+.dwtext .eyebrow{color:var(--safe);font-size:8.5px}
+.dwtext b{font-size:clamp(14px,4.6vh,19px);font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dwtext small{font-size:10.5px;color:var(--dim);line-height:1.35}
+.dwtext .dprog{margin-top:auto;font-size:10.5px;color:var(--txt)}
+.dbar{display:block;height:4px;margin-top:4px;border-radius:2px;background:var(--line);overflow:hidden;max-width:150px}
+.dbar i{display:block;height:100%;background:var(--safe);border-radius:2px}
+.dwing canvas{flex:1;min-width:0;height:100%}
+.dmore{flex:0 1 34%;min-height:0;display:flex;gap:clamp(5px,1.6vh,8px)}
+.dmore>div{flex:1;min-width:0;border-radius:12px;border:1.5px dashed #232933;padding:clamp(7px,2.2vh,11px) 11px;display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.dmore .eyebrow{font-size:8.5px;color:var(--gold);display:flex;align-items:center;gap:5px}
+.dmore b{font-size:12.5px;line-height:1.35;flex:none;color:#c9d1dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dmore small{font-size:10px;color:var(--dim);line-height:1.3}
+.dmore .dsoon{align-items:center;justify-content:center}
+.dmore .dsoon span{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:#4a525e;text-align:center}
+.dgroup{flex:1 1 auto;min-height:0}
+.dseats{display:flex;justify-content:space-between;gap:4px;margin-top:clamp(2px,1vh,6px)}
+.dseat{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px}
+.dseat canvas{width:clamp(26px,8.4vh,34px);height:clamp(26px,8.4vh,34px);border-radius:9px;border:1.5px solid var(--line);background:#0c0e11}
+.dseat canvas.on{border-color:var(--c);box-shadow:0 0 8px color-mix(in srgb,var(--c) 30%,transparent)}
+.dseat canvas.open{border-style:dashed;border-color:#2d333d}
+.dseat b{font-size:10px;font-weight:700;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dseat small{font-size:8.5px;color:var(--dim);white-space:nowrap}
+.dgline{margin-top:clamp(3px,1.6vh,8px);font-size:10.5px;color:#c9d1dc;line-height:1.35}
+.dgline b{color:var(--txt)}
+.dghint{margin-top:auto;font-size:9.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the main button while searching: the same size, outlined, its icon a spinner; tap to cancel */
+.ptogether.wait{background:rgba(62,224,122,.07);border:1.5px solid rgba(62,224,122,.55);color:var(--safe);box-shadow:0 0 22px rgba(62,224,122,.14)}
+.ptogether.wait .pshine{display:none}
+.ptogether.wait .picon{background:none;border:3px solid #1d232c;border-top-color:var(--safe);animation:spin 1s linear infinite}
+.ptogether.wait .picon svg{display:none}
+.ptogether.wait small{color:#c9d1dc;opacity:1}
+.ptogether:disabled{filter:grayscale(.8);opacity:.45;cursor:default;transform:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* short screens: the locked wing's line goes, its name stays */
+@media (max-height:360px){ .dmore small{display:none} }
+/* the search in the top line, on every tab; on a narrow screen it keeps only its spinner and
+   clock, and the title's subtitle makes room for it */
+@media (max-width:760px){
+  .mpill b{display:none}
+  .mtop:has(.mpill:not([hidden])) .msub{display:none}
+}
+.mpill{flex:none;display:flex;align-items:center;gap:6px;height:26px;padding:0 11px;border-radius:13px;border:1px solid rgba(62,224,122,.45);
+  background:rgba(62,224,122,.08);color:var(--dim);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.mpill[hidden]{display:none}
+.mpill i{width:11px;height:11px;border-radius:50%;border:2px solid #2a313c;border-top-color:var(--safe);animation:spin 1s linear infinite}
+.mpill b{color:var(--safe);font-weight:750}
+/* the ready check, over the menus */
+#readyCheck{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(4,5,6,.74);backdrop-filter:blur(3px)}
+#readyCheck[hidden]{display:none}
+#rcBox{width:min(460px,calc(100% - 32px));display:flex;flex-direction:column;align-items:center;gap:clamp(4px,1.4vh,8px);text-align:center;
+  padding:clamp(12px,4vh,22px) 22px;border-radius:18px;background:#0d0f12;border:1px solid rgba(62,224,122,.4);box-shadow:0 0 40px rgba(62,224,122,.1),0 18px 60px rgba(0,0,0,.6)}
+#rcBox .eyebrow{color:var(--safe);font-size:9.5px}
+#rcBox h3{margin:0;font-size:clamp(17px,5.4vh,22px);font-weight:850}
+#rcBox p{margin:0;color:var(--dim);font-size:11.5px}
+#rcSeats{display:flex;justify-content:center;gap:clamp(10px,3vw,20px);margin:clamp(4px,2vh,12px) 0}
+.rcseat{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;width:62px}
+.rcpic{position:relative}
+.rcpic canvas{display:block;width:clamp(36px,12vh,52px);height:clamp(36px,12vh,52px);border-radius:12px;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 8%,#0c0e11)}
+.rcpic i{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;border-radius:50%;background:#1d232c;border:2px solid #0d0f12;color:var(--safe-ink);font-size:10px;font-weight:900;font-style:normal;display:flex;align-items:center;justify-content:center}
+.rcpic i.ok{background:var(--safe)}
+.rcpic i.ok::before{content:"✓"}
+.rcseat b{font-size:11.5px;font-weight:750;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcseat small{font-size:9px;color:var(--dim)}
+#rcBox .nprow{justify-content:center;width:100%}
+#rcReady{min-width:150px}
+#rcNote{font-size:10px;color:var(--dim);line-height:1.35}
+
 /* ---- small screens and long languages: nothing is cut off (see also ui/fit.ts) ---------------
    The level, mode and lobby panels scroll when their content outgrows a short screen, with
    their main button pinned in view at the bottom; stat labels wrap instead of being cut; the
