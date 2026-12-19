@@ -41,6 +41,12 @@ export interface Save {
   together?: Record<string, { played: number; cleared: number; bosses: number }>;
   /** people you played with lately (newest first, at most 12), for Add a friend */
   recent?: { id: string; name: string; at: number; where: string }[];
+  /** boots (game/unlocks.ts): the skins already announced with the New boots card */
+  skinsSeen?: string[];
+  /** the daily run: the day last played, the days in a row up to it, the longest such run */
+  streak?: { day: string; n: number; best: number };
+  /** 1 once a wing was cleared with 3 friends (Circuit) */
+  wingFour?: number;
 }
 
 const SAVE_KEY = "topTop.v1";

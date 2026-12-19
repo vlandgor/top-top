@@ -1,3 +1,4 @@
+import { checkNewBoots } from "./skins";
 import type { LevelDef, Mode, Run } from "../core/types";
 import { sfx } from "../audio/audio";
 import { MODES } from "../levels/levels";
@@ -230,7 +231,7 @@ function renderButton(){
 /** the main button, or a second tap on the chosen room */
 function go(){
   if (isGuest()) return;
-  if (!ownsMode(mode)) { if (unlockMode(mode)) { postActivity("unlock", { mode }); render(); } return; }
+  if (!ownsMode(mode)) { if (unlockMode(mode)) { postActivity("unlock", { mode }); render(); checkNewBoots(); } return; }
   if (view === "modes") { view = "rooms"; render(); sendPick(); return; }
   const def = chosenRoom();
   if (!isOpen(def)) return;

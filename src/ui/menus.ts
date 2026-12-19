@@ -14,7 +14,7 @@ import { WINGS } from "../levels/wings";
 import { mySkin } from "../render/skins";
 import { ACCENT, C, GOLD, SAFE } from "../render/theme";
 import { leaveMatch, M, pauseMatch, resumeMatch } from "../game/match";
-import { drawBoots, enterBoots, initBoots } from "./skins";
+import { checkNewBoots, drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { drawFriends, enterFriends, initFriendsTab, inviteFriend, leaveFriends, menuFriends, onAskNote, openAdd } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
@@ -27,7 +27,7 @@ import { onAccount } from "../net/account";
 
 let enTimer = 0;
 /** time until the next daily Endless run: "5h 12m", or "12m" in the last hour */
-function untilTomorrow(): string {
+export function untilTomorrow(): string {
   const mins = Math.max(1, Math.ceil(msToTomorrow() / 60000)), h = Math.floor(mins / 60), m = mins % 60;
   return h ? t("dur.hm", { h, m }) : t("dur.m", { m });
 }
@@ -64,7 +64,10 @@ export function show(id: string | null){
   $("bLeft").classList.toggle("off", !inLevel);
   $("bRight").classList.toggle("off", !inLevel);
   $("hud").classList.toggle("off", !inLevel);
+  // a skin just earned: New boots over the result (or the menu, after unlocking a pack)
+  if (id && NEW_BOOTS_ON.includes(id)) setTimeout(() => { if (screenOn(id)) checkNewBoots(); }, 900);
 }
+const NEW_BOOTS_ON = ["sWin", "sEndless", "sRoomOver", "sMenu"];
 const on = (id: string, fn: () => void) => $(id).addEventListener("click", () => { sfx("click"); fn(); });
 export function screenOn(id: string): boolean { return $(id).classList.contains("on"); }
 

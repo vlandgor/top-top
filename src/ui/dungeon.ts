@@ -229,7 +229,7 @@ function syncReady(){
 function enter(){
   hideReady();
   const w = WINGS.find(x => x.id === mm.wing) ?? chosen;
-  const slots: Slot[] = group(mm).map((x: Member): Slot => x.kind === "you" ? { kind: "you", skill: "normal", name: x.name } : { kind: "bot", skill: x.skill, name: x.name });
+  const slots: Slot[] = group(mm).map((x: Member): Slot => x.kind === "you" ? { kind: "you", skill: "normal", name: x.name } : { kind: "bot", skill: x.skill, name: x.name, friend: x.kind === "friend" });
   mm.found = [];
   startWingMatch(w, slots);
   enterRoom();

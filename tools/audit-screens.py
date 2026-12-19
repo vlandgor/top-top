@@ -25,6 +25,12 @@ FR_SETUP = """A.A.profile={id:'me',name:'Vlad',code:'K7P4QX'}; A.A.status='onlin
 STATES = {
  "menu-play": "U.goMenu('play')",
  "menu-boots": "U.goMenu('boots')",
+ "boots-locked": "U.goMenu('boots'); document.querySelector('#skinGrid .bk[data-id=galaxy]').click()",
+ "boots-pack": "U.goMenu('boots'); document.querySelector('#skinGrid .bk[data-id=heatwave]').click()",
+ "boots-streak": "U.goMenu('boots'); document.querySelector('#skinGrid .bk[data-id=camo]').click()",
+ "boots-filter": "U.goMenu('boots'); document.querySelectorAll('#bkChips button')[2].click()",
+ "boots-new": "(await import('/src/storage/save.ts')).save.skinsSeen=['classic']; (await import('/src/ui/skins.ts')).checkNewBoots()",
+ "boots-close": "(await import('/src/storage/save.ts')).save.skinsSeen=(await import('/src/render/skins.ts')).SKINS.map(s=>s.id); document.getElementById('umLater').click()",
  "menu-friends": "U.goMenu('friends')",
  **{f"settings-{i}": f"U.goMenu('settings'); document.querySelectorAll('.ssec')[{i}]?.click()" for i in range(7)},
  "howto": "H.openHowTo()",

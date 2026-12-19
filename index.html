@@ -63,6 +63,9 @@
     <!-- an invite to play (or why a team ended), over whichever menu is showing (invites.ts) -->
     <div id="inviteBar" hidden><canvas id="ibCv"></canvas><span class="ibtx"><b id="ibText"></b><small id="ibSub"></small></span><button class="pl fill" id="ibJoin"></button><button class="pl plg" id="ibLater"></button><span class="ibtm"><i id="ibTime"></i></span></div>
     <!-- Add a friend: their code, and yours to share or scan (ui/friends.ts) -->
+    <!-- New boots (ui/skins.ts): a skin just earned, shown over the result screen -->
+    <div id="bootsNew" hidden><div class="umb"><canvas id="umCv"></canvas><div class="umt"><span class="eyebrow" id="umTag"></span><b id="umName"></b>
+      <small id="umWhy"></small><div class="umbtn"><button class="pl fill" id="umWear" data-i18n="bk.wear">Wear them</button><button class="pl plg" id="umLater" data-i18n="bk.later">Later</button></div></div></div></div>
     <div id="frAdd" hidden>
       <div class="fsbox">
         <div class="fscol">
@@ -207,25 +210,30 @@
             </button>
           </div>
         </div>
-        <!-- Boots: the kinds of item and the skins on the left; the chosen pair on the right, alone
-             or in a team, with Equip -->
+        <!-- Boots (ui/skins.ts): the kinds of item, the tiers to filter by and the 16 patterns on the
+             left; the one looked at on the right, alone or in a group, with what earns it, and the main
+             button: Equip, or the way to earn it -->
         <div class="pane" id="pBoots">
-          <div class="bleft">
-            <div class="kinds">
-              <button class="kind sel" data-i18n="boots.patterns">Patterns</button>
-              <button class="kind" disabled><span data-i18n="boots.colours">Colours</span><em data-i18n="soon">soon</em></button>
-              <button class="kind" disabled><span data-i18n="boots.trails">Trails</span><em data-i18n="soon">soon</em></button>
-              <span id="skCount"></span>
+          <div class="dlist bx">
+            <div class="bkinds" id="bkinds">
+              <button class="sel" id="bkPatterns"></button>
+              <button disabled><span data-i18n="boots.colours">Colours</span><small data-i18n="soon">soon</small></button>
+              <button disabled><span data-i18n="boots.trails">Trails</span><small data-i18n="soon">soon</small></button>
             </div>
-            <div id="skinGrid"></div>
+            <div class="bchips" id="bkChips"></div>
+            <div class="bgrid" id="skinGrid"></div>
           </div>
-          <div id="skinInfo">
-            <div class="pvseg"><button class="sel" id="pvSolo" data-i18n="boots.solo">Solo</button><button id="pvTeam" data-i18n="boots.inTeam">In a team</button></div>
-            <canvas id="skinStage"></canvas>
-            <span class="eyebrow" id="skTag"></span>
-            <b id="skName"></b>
-            <span id="skAbout"></span>
-            <div class="skrow"><span id="skWearing"></span><button class="btn" id="bSkinEquip">Equip</button></div>
+          <div class="pright">
+            <div class="pcard bv" id="skinInfo">
+              <div class="pvseg"><button class="sel" id="pvSolo" data-i18n="boots.solo">Solo</button><button id="pvTeam" data-i18n="bk.inGroup">In a group</button></div>
+              <canvas id="skinStage"></canvas>
+              <span class="eyebrow" id="skTag"></span>
+              <b id="skName"></b>
+              <span id="skAbout"></span>
+              <div class="breq" id="skReq"><div class="r"><span id="skReqText"></span><span id="skReqN"></span></div><div class="pb"><i id="skReqBar"></i></div></div>
+            </div>
+            <button class="ptogether" id="bSkinEquip"><span class="pshine"></span><span class="picon" id="skIcon"></span>
+              <span class="ptext"><b id="skBtn"></b><small id="skBtnSub"></small></span></button>
           </div>
         </div>
         <!-- Friends: requests, online, offline and sent in one list (built in friends.ts); your code

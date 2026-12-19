@@ -1,5 +1,6 @@
 import type { Boot, LevelDef, Level } from "../core/types";
 import { sfx } from "../audio/audio";
+import { clearedWing } from "./unlocks";
 import { parseLevel } from "../levels/parse";
 import { forPlayers, roomsOf } from "../levels/rooms";
 import { save, writeSave } from "../storage/save";
@@ -30,7 +31,8 @@ import { arrivals, keepFinds, leaveRoom, newWing, roomOf, type WingDef, type Win
 /** "remote": a person on another phone, or (on a guest's phone) a bot the host runs */
 export type SlotKind = "you" | "bot" | "remote" | "open";
 /** a slot can be named (a friend, a test bot): the name shows in the HUD and the results */
-export interface Slot { kind: SlotKind; skill: SkillId; name?: string; id?: string }
+/** `friend`: a friend from your party (in a wing, the players found aren't) */
+export interface Slot { kind: SlotKind; skill: SkillId; name?: string; id?: string; friend?: boolean }
 
 /** how the online match reaches the other phones (net/play.ts) */
 export interface MatchNet {
@@ -431,6 +433,7 @@ function wingRoomEnded(){
     save.wingsDone = save.wingsDone || {};
     const was = save.wingsDone[w.def.id];
     save.wingsDone[w.def.id] = { hits: Math.min(was?.hits ?? Infinity, w.hits), gems: [...new Set([...(was?.gems || []), ...w.st.gems])] };
+    clearedWing(M.slots.filter(s => s.friend).length);
     if (save.wings) delete save.wings[w.def.id];
     writeSave();
     setPhase("over");

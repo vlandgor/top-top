@@ -1,5 +1,6 @@
 import type { Boot, Level, LevelDef, Run, Vec } from "../core/types";
 import { parseLevel } from "../levels/parse";
+import { playedDaily } from "./unlocks";
 import { roomsOf } from "../levels/rooms";
 import { sfx } from "../audio/audio";
 import { save, writeSave } from "../storage/save";
@@ -94,6 +95,7 @@ export function startEndlessRun(again = false): boolean {
   keepEndlessScore();
   if (!endlessOpen() && !again) return false;
   const day = today();
+  if (!again || endlessOpen()) playedDaily(day);
   save.endlessDay = day; save.endlessToday = 0; writeSave();
   startLevel(endlessLevel(seedOf(day)));
   startEndless(S.run!, seedOf(day));

@@ -355,22 +355,48 @@ remote players all go through `pressPair()`, at most once per tick per pair. The
 deterministic, so online play can be lockstep: send presses tagged with their tick, not
 positions.
 
-## Customize
+## Customize: boots
 
-The main menu's **Boots** tab (also opened by your boots in its top line) holds what you wear.
-Across the top, the kinds of item: **Patterns** (the skins), with Colours and Trails marked
-*soon*, and how many are unlocked (all of them, for now). Below, the 12 skins in a 6×2 grid;
-on the right, the chosen pair with **Equip** (tapping the previewed skin again equips it too).
-The preview switches between **Solo** (your pair walking) and **In a team** (the co-op floor
-with a full team, you in the skin you're looking at and each teammate in another). The
-previewed skin has a green name and a glowing underline; the one you wear, a dot before its name. A skin is
-the pattern printed on the boots; colour stays who you are (blue solo, your seat's colour in
-co-op) and the pattern is drawn in it, so every skin works for every player. In co-op each bot
-wears a different skin from yours, so pairs read apart by pattern as well as colour. Your skin
-also shows in the main menu's top line, and survives Reset progress.
+**Skins are never sold.** Each pair says something about how you play: it is earned, or comes
+with a paid mode you unlocked. 16 patterns in five tiers, each with its colour
+(`src/game/unlocks.ts`, drawn in `src/render/skins.ts`):
 
-Skins: Classic, Racer, Tiger, Polka, Checker, Zigzag, Camo, Stars, Flames, Circuit, Two-Tone,
-Galaxy (`src/render/skins.ts`). All are open for now; unlocking is still to decide.
+| Tier | Colour | Skins and what earns them |
+|---|---|---|
+| Starter | grey | Classic, Two-Tone, Polka: yours from the start |
+| Feat | blue | Racer: beat the Destination boss · Checker: the Collect All boss · Zigzag: the Sequence boss · Flames: clear The Threshold without a fall · Camo: play the daily run 7 days in a row · Tiger: clear all 30 free rooms |
+| Friends | magenta | Stars: clear 25 different rooms with friends (a group of 2–4) · Circuit: clear a wing with 3 friends |
+| Prestige | gold | Galaxy: beat every boss under its Time medal · Summit: every medal in every free room. Shown now, earned once medals exist |
+| Pack | violet | Heatwave and Ember come with Survival · Tide with Waves |
+
+A boss beaten in a group counts as much as alone. The streak counts days in a row on the phone's
+own calendar (the longest kept); missing a day starts it again. The dev build's *Unlock
+everything* opens every skin.
+
+**The Boots tab** (also opened by your boots in the top line). Left, in a panel: the kinds of
+item (**Patterns · 4 / 16**, with Colours and Trails marked *soon*), the tiers to filter by
+(All, Starter, Feats, Friends, Prestige, Pack, each with its colour dot), and the 16 tiles in an
+8×2 grid (6 across on narrow screens). A tile has its tier's colour along its top; one not yet
+yours is grey and dim, with a lock and a bar of how far you are; a green dot marks the pair you
+wear. Right: a card with the one looked at, walking alone or on the co-op floor with a group
+(**Solo** / **In a group**), its tier, name and blurb, and what earns it with your progress
+(*3 / 7*), ✓ once yours. Under it the main button: **Equip** (*Equipped* when worn), or the way
+to earn it: *Play Sequence · Room 10 · the boss*, *Play Collect All · Room 4 · next to clear*,
+*Enter The Threshold*, *Play today's run · Day 3 of 7* (*Back in 13h* once played), *Invite a
+friend*, *Open the Dungeon*, *Unlock Waves · 10 rooms + Tide · one-time*; the medal skins say
+*Medals soon*. Tapping the tile looked at again equips it, if it's yours.
+
+**New boots.** A skin earned shows a card over the result screen once (the wing's end, a
+room's win, the run over, or the menu after unlocking a pack): the pair walking, *New boots ·
+Feat*, its name, what you did ✓ and its blurb, with **Wear them** and **Later**. Several at once
+come one after another. Skins already owned when this arrived count as shown.
+
+A skin is the pattern printed on the boots; colour stays who you are (blue solo, your seat's
+colour in co-op) and the pattern is drawn in it, so every skin works for every player. In a
+group each bot wears a different skin from yours (any of them, earned or not: a showcase), so
+pairs read apart by pattern as well as colour. Your skin shows in the top line and to friends.
+A saved skin that isn't yours (after Reset progress, or worn before skins were earned) shows as
+Classic.
 
 ## Main menu
 
@@ -626,7 +652,7 @@ every phone ends on that moment, so tick 0, and every sentry, is the same everyw
 
 **No in-game currency** (decided Dec 2026: an entry fee scares players off, and in a hard game a
 fee lands at the moment of failure). Playing is free, as often as you like; progress is rooms
-cleared (medals and skins to come); the only purchases are **one-time unlocks** of paid content,
+cleared and boots earned (medals to come); the only purchases are **one-time unlocks** of paid content,
 with real money. `src/game/economy.ts` holds which modes are free; `src/storage/wallet.ts` the
 modes a player owns.
 
@@ -644,7 +670,7 @@ modes a player owns.
   room. It only changes what is open, never the save: switched off, the real progress shows
   again (anything cleared meanwhile still counts). Not shown outside the dev build and `npm run dev`.
 - **Reset progress** takes two taps (the first arms it for 4 s) and clears rooms, best times,
-  attempts, group bests and today's Endless run. Settings, the boots you wear and the Unlock
+  attempts, group bests, today's Endless run, the streak and the boots earned. Settings, the boots you wear and the Unlock
   everything switch stay; bought modes stay too, except in the dev build.
 - The room card shows **your best time** on the room (alone, or for your group's size).
 
@@ -673,7 +699,7 @@ A relaxed way to play, and a score to beat (`src/game/endless.ts`, `src/levels/e
 - Measured: walking scores about 70 points a minute at a press every 0.75 s and 150 at a press
   every 0.375 s, before ×10 tiles. Bots last a median of about 2 minutes (Pro), 1:45
   (Regular), 1:20 (Rookie).
-- To come: today's scores among friends, and a streak (a skin for 7 days in a row).
+- Days in a row earn Camo (see Customize: boots). To come: today's scores among friends.
 
 ### Still to decide
 
@@ -689,7 +715,7 @@ A relaxed way to play, and a score to beat (`src/game/endless.ts`, `src/levels/e
 
 - Waves: tuning, more levels, whether it needs a time limit.
 - Achievements screen (its tab is on the main menu, marked soon).
-- Skins: how they unlock (levels cleared, achievements), more of them, maybe a colour choice solo.
+- Boots: the medals (for Galaxy and Summit), Colours and Trails, more skins with dungeon wings (a paid wing brings its own).
 - Co-op: rules for the other modes (shared sequence, team survival, everyone to the goal),
   more rooms, lights and lives scaled by player count, versus rules, then online play.
 - In-app level editor with sharing. The level format is plain data and the solver can

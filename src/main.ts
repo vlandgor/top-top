@@ -9,6 +9,7 @@ import { initDev } from "./platform/dev";
 import { initNative } from "./platform/native";
 import { initAccount } from "./net/account";
 import { initFriends } from "./net/friends";
+import { initUnlocks } from "./game/unlocks";
 import { presenceNow } from "./ui/friends";
 import { initParty } from "./net/party";
 import { initInvites } from "./ui/invites";
@@ -62,6 +63,7 @@ window.addEventListener("pointerdown", lockLandscape, { once: true });
 
 initI18n(); initAudio(); setTickMs(TICK_MS); initCanvas(); initControls(); initMenus(); initDungeon(); initNative(); initDev();
 // what friends see you doing; set up before signing in so the first presence is right
+initUnlocks();
 initFriends(presenceNow);
 initParty(); initInvites(); initNamePanel();
 initAccount();

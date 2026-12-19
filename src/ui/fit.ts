@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------
 
 /** shown whole or hidden: each is a single line that repeats something shown nearby */
-const WHOLE_OR_HIDDEN = ["mSub", "lvBlurb", "skCount", "ctLevel", "menuTeam", "coopSub", "dailyLine"];
+const WHOLE_OR_HIDDEN = ["mSub", "lvBlurb", "ctLevel", "menuTeam", "coopSub", "dailyLine"];
 /** the same, in the HUD: fitted again whenever its live values change length */
 const HUD_WHOLE_OR_HIDDEN = ["hMode"];
 /**
@@ -27,13 +27,13 @@ const GIVE_WAY: [string, string[]][] = [["hName", ["hGoalLabel", "hDots"]]];
 const WHOLE_OR_HIDDEN_SEL = "#rmList .rt small, #rGrid .rtile small, #frGroup .gline";
 /** shrunk to fit: the tab rail's labels, the Play tab's mode names and Play together, and on the
  *  Rooms pane the mode names, the chosen room's name and the main button */
-const SHRINK = "#rail .tab > span, #soloModes .smode b, #bCoop .ptext b, #rmList .rt b, #rrName, #bRoomGo .ptext b, #bFrPlay .ptext b";
+const SHRINK = "#rail .tab > span, #soloModes .smode b, #bCoop .ptext b, #rmList .rt b, #rrName, #bRoomGo .ptext b, #bFrPlay .ptext b, #bSkinEquip .ptext b, #skinGrid .bk b, #skName";
 /** shrunk to fit, and hidden whole if even the smallest type is too wide: players' names (up to 16
  *  letters), and the main button's second line (its title says what it does) */
-const SHRINK_OR_HIDE = ".gseats .dseat b, #rGrid .pick, #bRoomGo .ptext small";
+const SHRINK_OR_HIDE = ".gseats .dseat b, #rGrid .pick, #bRoomGo .ptext small, #bSkinEquip .ptext small";
 const MIN_PX = 7;
 /** rows that scroll sideways */
-const SIDEWAYS: string[] = [];
+const SIDEWAYS: string[] = ["bkChips", "bkinds"];
 
 const cut = (el: HTMLElement) => el.scrollWidth > el.clientWidth + 1;
 const byId = (id: string) => document.getElementById(id);
@@ -67,7 +67,15 @@ export function fitText(){
   document.querySelectorAll<HTMLElement>(SHRINK).forEach(shrink);
   document.querySelectorAll<HTMLElement>(SHRINK_OR_HIDE).forEach(el => { shrink(el); if (el.offsetParent && cut(el)) el.style.visibility = "hidden"; });
   for (const id of SIDEWAYS) { const el = byId(id); if (el) markMore(el); }
+  // a card's lesser lines give way when the card can't hold everything: the Boots tab's blurb
+  for (const [card, lines] of CARD_GIVE_WAY) {
+    const c = byId(card); if (!c) continue;
+    lines.forEach(id => { const el = byId(id); if (el) el.style.display = ""; });
+    for (const id of lines) { const el = byId(id); if (el && c.offsetParent && c.scrollHeight > c.clientHeight + 1) el.style.display = "none"; }
+  }
 }
+/** a card, and the lines that give way, in order, when it overflows */
+const CARD_GIVE_WAY: [string, string[]][] = [["skinInfo", ["skAbout"]]];
 
 /** the must-read lines and what gives way for them; cheap enough to run when the HUD changes */
 export function fitHud(){

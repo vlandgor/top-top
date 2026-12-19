@@ -11,7 +11,7 @@ const text = (id: string) => ({
 // ---------------------------------------------------------------------------
 // SKINS — the pattern on a pair of boots. Colour says who a pair belongs to (the first player colour is you, each
 // co-op player has their own); the skin is the print on top of it, painted in that colour, so
-// every skin works for every player. All are open for now; unlocking can come later.
+// every skin works for every player. Which you may wear: game/unlocks.ts.
 //
 // paint() draws in the boot's own space: toe at -y, the sole about W wide and L long, centred on
 // the origin. It is clipped to the sole, so it can paint past the edge freely.
@@ -31,7 +31,7 @@ function scatter(n: number, seed: number): [number, number, number][] {
   const r = () => { s = (s * 16807) % 2147483647; return (s / 2147483647) * 2 - 1; };
   return Array.from({ length: n }, () => [r(), r(), (r() + 1) / 2]);
 }
-const SPECKS = scatter(34, 7), CAMO = scatter(11, 31);
+const SPECKS = scatter(34, 7), CAMO = scatter(11, 31), EMBERS = scatter(14, 53);
 
 function star(c: CanvasRenderingContext2D, x: number, y: number, r: number, rot = 0){
   c.beginPath();
@@ -58,7 +58,7 @@ function flames(c: CanvasRenderingContext2D, L: number, W: number, reach: number
   c.closePath(); c.fill();
 }
 
-export const SKINS: Skin[] = [
+const ALL: Skin[] = [
   { id: "classic", ...text("classic") },
   {
     id: "racer", ...text("racer"),
@@ -191,13 +191,83 @@ export const SKINS: Skin[] = [
       c.globalAlpha = 1; star(c, -W * 0.18, -L * 0.3, W * 0.09); star(c, W * 0.2, L * 0.22, W * 0.07, 0.5);
     },
   },
+  {
+    // prestige: a range of peaks with snow on the tops
+    id: "summit", ...text("summit"),
+    paint(c, L, W, st){
+      const peaks: [number, number, number][] = [[-0.3, -0.12, 0.5], [0.12, -0.32, 0.62], [0.42, 0.02, 0.4], [-0.12, 0.3, 0.38]];
+      for (const [x, y, k] of peaks) {
+        const px = x * W, py = y * L, hw = W * 0.42 * k, hh = L * 0.36 * k;
+        c.fillStyle = st.detail; c.globalAlpha = 0.85;
+        c.beginPath(); c.moveTo(px - hw, py + hh); c.lineTo(px, py - hh * 0.4); c.lineTo(px + hw, py + hh); c.closePath(); c.fill();
+        c.fillStyle = "#ffffff"; c.globalAlpha = 0.9;
+        c.beginPath(); c.moveTo(px - hw * 0.34, py + hh * 0.06); c.lineTo(px, py - hh * 0.4); c.lineTo(px + hw * 0.34, py + hh * 0.06);
+        c.lineTo(px + hw * 0.1, py - hh * 0.04); c.lineTo(px - hw * 0.08, py + hh * 0.1); c.closePath(); c.fill();
+      }
+    },
+  },
+  {
+    // Survival's pack: heat rising off the floor in thick wavy bands
+    id: "heatwave", ...text("heatwave"),
+    paint(c, L, W, st){
+      c.lineCap = "round";
+      for (let i = 0; i < 4; i++) {
+        const y = -L * 0.4 + i * L * 0.26;
+        c.strokeStyle = i % 2 ? st.edge : st.detail; c.globalAlpha = 0.95; c.lineWidth = L * (i % 2 ? 0.06 : 0.1);
+        c.beginPath();
+        for (let k = 0; k <= 16; k++) {
+          const x = -W * 0.6 + (k / 16) * W * 1.2, yy = y + Math.sin(k * 1.25 + i * 1.7) * L * 0.05;
+          k ? c.lineTo(x, yy) : c.moveTo(x, yy);
+        }
+        c.stroke();
+      }
+    },
+  },
+  {
+    // Survival's pack: a glowing heel, sparks drifting up toward the toe
+    id: "ember", ...text("ember"),
+    paint(c, L, W, st){
+      const g = c.createLinearGradient(0, L * 0.5, 0, -L * 0.25);
+      g.addColorStop(0, st.edge); g.addColorStop(0.55, st.edge); g.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = g; c.globalAlpha = 1; c.fillRect(-W, -L, W * 2, L * 2);
+      for (const [x, y, r] of EMBERS) {
+        c.fillStyle = r > 0.55 ? "#ffffff" : st.detail; c.globalAlpha = 0.95;
+        c.beginPath(); c.arc(x * W * 0.42, y * L * 0.42 - L * 0.12, L * (0.022 + 0.032 * r), 0, Math.PI * 2); c.fill();
+      }
+    },
+  },
+  {
+    // Waves' pack: dark water with lines of white foam washing across
+    id: "tide", ...text("tide"), dark: true,
+    paint(c, L, W, st){
+      c.fillStyle = st.detail; c.globalAlpha = 1; c.fillRect(-W, -L, W * 2, L * 2);
+      c.lineCap = "round";
+      for (let i = 0; i < 4; i++) {
+        const y = -L * 0.36 + i * L * 0.25;
+        c.strokeStyle = i % 2 ? st.edge : "#ffffff"; c.globalAlpha = i % 2 ? 0.9 : 0.85; c.lineWidth = L * (i % 2 ? 0.07 : 0.05);
+        c.beginPath(); c.moveTo(-W * 0.7, y + L * 0.06);
+        c.bezierCurveTo(-W * 0.3, y - L * 0.1, -W * 0.05, y + L * 0.12, W * 0.25, y - L * 0.02);
+        c.quadraticCurveTo(W * 0.4, y - L * 0.08, W * 0.36, y + L * 0.02);
+        c.lineTo(W * 0.7, y - L * 0.04);
+        c.stroke();
+      }
+    },
+  },
 ];
+
+/** the order the Boots tab shows them in: starter, feats, friends, prestige, packs (game/unlocks.ts) */
+const ORDER = ["classic", "twotone", "dots", "racer", "checker", "zigzag", "flames", "camo", "tiger",
+  "stars", "circuit", "galaxy", "summit", "heatwave", "ember", "tide"];
+export const SKINS: Skin[] = ORDER.map(id => ALL.find(s => s.id === id)!);
 
 const BY_ID = new Map(SKINS.map(s => [s.id, s]));
 export const skinById = (id: string | undefined): Skin => BY_ID.get(id ?? "") ?? SKINS[0];
 
-/** the skin you wear */
-export const mySkin = (): Skin => skinById(save.skin);
+/** whether a skin may be worn; game/unlocks.ts sets it (every skin, until it does) */
+let canWear: (id: string) => boolean = () => true;
+export function setWearCheck(f: (id: string) => boolean){ canWear = f; }
+/** the skin you wear: Classic if the one saved isn't yours (any more) */
+export const mySkin = (): Skin => { const s = skinById(save.skin); return canWear(s.id) ? s : ALL[0]; };
 
 /**
  * The skin of co-op player `i` (0 is you). Bots each wear a different one, never yours, so
