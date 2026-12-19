@@ -165,7 +165,7 @@ function select(s: Skin){
   const p = progress(s.id), n = NEEDS[s.id].need;
   $("skReqText").textContent = reqText(s.id);
   $("skReqN").textContent = mine ? "✓" : p ? `${p.have} / ${p.of}` : n.kind === "pack" ? t("bk.oneTime") : t("soon");
-  $("skReq").classList.toggle("bar", !mine && !!p);
+  $("skReq").classList.toggle("withbar", !mine && !!p);
   $("skReqBar").style.width = p ? `${Math.round(100 * p.have / p.of)}%` : "0";
   const a = action(s), btn = $<HTMLButtonElement>("bSkinEquip");
   $("skIcon").innerHTML = a.icon;

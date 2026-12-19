@@ -448,7 +448,7 @@ em.new{font-style:normal;font-size:9px;letter-spacing:.12em;text-transform:upper
 .breq .r span:first-child{flex:1;min-width:0;text-align:left}
 .breq .r span:last-child{flex:none;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .breq .pb{display:none;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
-.breq.bar .pb{display:block}
+.breq.withbar .pb{display:block}
 .breq .pb i{display:block;height:100%;background:var(--t)}
 #bSkinEquip .ptext b{white-space:nowrap}
 #bSkinEquip.done{background:rgba(62,224,122,.07);border:1.5px solid rgba(62,224,122,.55);color:var(--safe);box-shadow:0 0 22px rgba(62,224,122,.14);cursor:default}
