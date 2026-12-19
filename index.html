@@ -102,7 +102,6 @@
           <span class="grow"></span>
           <!-- a dungeon search going on: on every tab, tap to see it (ui/dungeon.ts) -->
           <button class="mpill" id="mmPill" hidden><i></i><b data-i18n="dg.finding">Finding group</b><span id="mmPillT"></span></button>
-          <span class="coins" data-i18n-aria="menu.coins" aria-label="Coins"><i class="coin"></i><b id="meCoins"></b></span>
           <button class="me" id="bMe" data-i18n-aria="menu.yourBoots" aria-label="Your boots"><canvas id="meCv"></canvas><span id="meCleared"></span></button>
           <button class="mhelp" id="bHow" data-i18n-aria="menu.howTo" aria-label="How to play"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M7.8 7.8a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.5v.4"/><circle cx="10" cy="14.3" r=".5" fill="currentColor"/></svg></button>
         </div>
@@ -270,7 +269,6 @@
       <div class="eyebrow" id="roTag"></div>
       <h2 class="huge" id="roTitle">Cleared</h2>
       <div class="sub" id="roSub"></div>
-      <div class="prize big" id="roPrize"></div>
       <div id="roPlayers"></div>
       <div class="sub" id="roWait" data-i18n="coop.hostNext" hidden>The host picks what's next</div>
       <div class="stack">
@@ -330,17 +328,16 @@
       </div>
     </section>
 
-    <!-- the end of an Endless run: what it earned, and straight back in -->
+    <!-- the end of an Endless run: its score, and when the next one opens -->
     <section class="screen" id="sEndless">
       <div class="eyebrow" data-i18n="endless.daily">Today's run</div>
       <h2 class="huge" data-i18n="endless.over">Run over</h2>
-      <div class="prize big" id="enPrize"></div>
+      <div class="prize big score" id="enPrize"></div>
       <div class="sub" id="enBest"></div>
       <div class="sub" id="enNext"></div>
       <div class="stats">
         <div><b id="enTime">0</b><span data-i18n="time">time</span></div>
         <div><b id="enSteps">0</b><span data-i18n="presses">presses</span></div>
-        <div><b id="enBalance">0</b><span data-i18n="menu.coins">Coins</span></div>
       </div>
       <div class="stack">
         <button class="btn big" id="bEnMenu" data-i18n="endless.menu">Menu</button>
@@ -352,7 +349,6 @@
       <div class="eyebrow" id="winMode">Destination</div>
       <h2 class="huge" data-i18n="win.title">Cleared</h2>
       <div class="sub" id="winName"></div>
-      <div class="prize big" id="winPrize"></div>
       <div class="stats">
         <div><b id="winSwings">0</b><span data-i18n="presses">presses</span></div>
         <div><b id="winTime">0.0s</b><span data-i18n="time">time</span></div>

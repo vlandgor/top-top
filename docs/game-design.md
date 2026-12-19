@@ -86,7 +86,7 @@ else in the game is green or red.
 |---|---|---|
 | Green | safe · go · on · done · online | safe tiles, every action button (Play together, Level, Play, Equip), the selected tab, switches that are on, lessons done, friends online |
 | Red | danger · alert | danger tiles, sentries, hits, lives lost, the clock running out, friend-request badges, errors, Reset progress |
-| Gold | coins | coins, the daily run, prizes, paid-mode locks |
+| Gold | rewards · paid | the daily run and its score, friend requests waiting, a quicker friend's time, paid-mode locks |
 | Mode colours | which mode | blue, amber, violet, magenta, cyan (see Modes): a mode's lights, goal, HUD and level list |
 | Player colours | who | you are blue; then yellow, magenta, lavender in co-op seat order |
 
@@ -179,7 +179,7 @@ waits for that. `src/game/matchmaking.ts` is the search (pure, tested in tests/m
 
 Destination, Collect All and Sequence are free; Survival and Waves are paid (see Economy).
 **Endless** (gold) sits beside them on the Play tab: not a mode with levels but a free daily
-run on a never-ending board, where coins are earned.
+run on a never-ending board, for a score.
 
 ## Levels
 
@@ -383,7 +383,7 @@ the in-game HUD's: dark, colour marks what matters, and the only filled button i
   Dungeon screens (Play stays lit) and How to play. A tab from there goes straight to that tab;
   your group stays together. Levels, results and pause have no rail: they are the game, not the
   menu.
-- **Top line**, like the HUD: the tab's name, your coins in gold, your boots and how many rooms
+- **Top line**, like the HUD: the tab's name, your boots and how many rooms
   you've cleared (tap them for Boots), and *How to play*.
 - **Tabs** switch in place: the rail and the top line stay, only the content beside them
   changes. Play, Boots, Friends and Settings are built.
@@ -624,103 +624,63 @@ every phone ends on that moment, so tick 0, and every sentry, is the same everyw
 
 ## Economy and access
 
-Top Top is free to play and built around difficulty: every level should be harder than the one
-before. All the prices are in `src/game/economy.ts` (pure functions, tested in
-`tests/economy.test.ts`) so they can be tuned in one place. "Coins" is a placeholder name for
-the currency.
-
-**Where coins come from:** the first clear of each room alone, the daily Endless run, and
-group wins. **Where they go:** co-op, where every attempt costs each person the room's fee.
+**No in-game currency** (decided Dec 2026: an entry fee scares players off, and in a hard game a
+fee lands at the moment of failure). Playing is free, as often as you like; progress is rooms
+cleared (medals and skins to come); the only purchases are **one-time unlocks** of paid content,
+with real money. `src/game/economy.ts` holds which modes are free; `src/storage/wallet.ts` the
+modes a player owns.
 
 ### Access
 
 - **Free:** Destination, Collect All, Sequence. **Paid** (a one-time unlock each): Survival and
-  Waves. Unlocking a mode opens its solo levels and its co-op rooms; a room in a paid mode plays
-  when the host owns the mode (guests don't need to).
-- A locked mode shows *Unlock* in gold on the Play tab and a gold lock in the modes list; its
-  levels screen explains the mode and has the Unlock button.
+  Waves; later, Dungeon wings too, some free and some paid. A room in a paid mode plays for a
+  group when its leader owns the mode; friends don't need to.
+- A locked mode shows a gold lock in the modes lists; its rooms screen has the Unlock button.
 - **Until in-app purchases** Unlock is a placeholder: free in the dev build (Top Top Dev and
-  `npm run dev`), *coming soon* everywhere else. What was bought survives Reset progress (in the dev build it doesn't).
+  `npm run dev`), *coming soon* everywhere else. What was bought survives Reset progress (in the
+  dev build it doesn't).
 - Rooms open in order (a clear, alone or in a group, opens the next).
-- **Dev build: Settings → Your save → Unlock everything.** A switch that opens every mode, level and
-  room. It only changes what is open, never the save: switched off, the real progress shows again
-  (anything cleared meanwhile still counts). Not shown outside the dev build and `npm run dev`.
-- **Reset progress** takes two taps (the first arms it for 4 s) and clears levels, best times,
-  attempts, coins (back to 100), co-op bests, the lobby and today's Endless run. Settings, the
-  boots you wear and the Unlock everything switch stay; bought modes stay too, except in the dev
-  build, where unlocking is free and the reset clears them.
-
-### Coins
-
-- A new player starts with **100 coins**: enough for one try at the first co-op room. The
-  balance shows in gold in the main menu's top line and in the levels screen's header.
-- The wallet (`src/storage/wallet.ts`) keeps the balance in the save on the phone for now;
-  Reset progress puts it back to 100. Every change goes through `spend()` and `earn()`, so it
-  can move to Supabase (the server checks every fee and reward) before real-money purchases.
-
-### Rooms alone
-
-- **Free to play and to retry**, as often as you like.
-- **The first clear of each level pays, once**; replays pay nothing. The levels screen shows
-  what the first clear pays (or *Replays are free and pay nothing*), and the win screen what
-  the win paid.
-- Level 1 pays 60; from level 2 the pay grows about 10% a level: 165 × 1.1^(n−2), rounded to 5.
-
-| Level | 1 | 2 | 5 | 10 | 15 | 20 | 25 | 30 |
-|---|---|---|---|---|---|---|---|---|
-| First clear pays | 60 | 165 | 220 | 355 | 570 | 915 | 1475 | 2380 |
-
-### Co-op rooms
-
-- **Every attempt costs each person the room's fee**: starting a room, Play again and Restart
-  from the pause menu all charge, from each person's own wallet. Bots (test bot friends too)
-  play free.
-- **Win:** each person gets 3× the fee for their first clear of that room (at any team size),
-  1.5× after. The results screen shows it.
-- Fee: 100 × 1.25^(n−1), rounded to 5 (room 1: 100, room 5: 245, room 10: 745).
-- **Online**, each guest's phone tells the host its balance (on joining, after paying, after a
-  win). The rooms screen names whoever is short and won't start until everyone can pay. A guest
-  whose balance changed in between still plays, for no reward. Alone with bots, short of
-  coins, and today's Endless run not played yet, Play goes to Endless.
+- **Dev build: Settings → Your save → Unlock everything.** A switch that opens every mode and
+  room. It only changes what is open, never the save: switched off, the real progress shows
+  again (anything cleared meanwhile still counts). Not shown outside the dev build and `npm run dev`.
+- **Reset progress** takes two taps (the first arms it for 4 s) and clears rooms, best times,
+  attempts, group bests and today's Endless run. Settings, the boots you wear and the Unlock
+  everything switch stay; bought modes stay too, except in the dev build.
+- The room card shows **your best time** on the room (alone, or for your group's size).
 
 ### Endless: the daily run
 
-The coin source for a player who has run out, and a relaxed way to play (`src/game/endless.ts`,
-`src/levels/endless.ts`).
+A relaxed way to play, and a score to beat (`src/game/endless.ts`, `src/levels/endless.ts`).
 
 - **One free run a day**, on **the same board for everyone** that day: the board is made from
   the date (the phone's own calendar day, so a new run opens at local midnight). Starting the
   run uses the day up: a hit ends it, leaving ends it, and it can't be restarted.
-- The sixth column on the Play tab, in gold: *Free · once a day* while today's run is open;
-  once played it dims and says when the next opens (*Back in 13h 41m*), and tapping it shows
-  what today's run earned.
+- The gold pill under the Play tab's middle: *Free · 8h left* while today's run is open; once
+  played it says when the next opens (*Back in 13h 41m*), and tapping it shows today's score.
 - **The board**, 9×6 at 100 bpm: one sentry walks a ring around the middle from the start; then
   sweeps join one by one. For the first minute or so one thing happens at a time (a front at
   10 s, then a front or a pulse every 11 s, never both); a waterfall joins at 1:12, a second,
   faster front at 2:00 and a faster pulse at 2:45, and they start to overlap. Gaps are wide and
   move only a little each pass. Nothing reaches the start for 8 s.
-- **1 coin per step** that lands a boot on a tile it hasn't stood on in its last 8 steps, so
-  turning in place pays nothing. Each paying step floats a gold *+1*.
+- **1 point per step** that lands a boot on a tile it hasn't stood on in its last 8 steps, so
+  turning in place scores nothing. Each scoring step floats a gold *+1*.
 - **Gold ×10 tile:** 8–16 beats after the last one, a safe tile 2–4 steps from the pair lights
-  up for 8 beats (blinking at the end); a step onto it pays 10.
-- Coins are banked as they come. A hit ends the run: *Run over* with the coins, time, presses,
-  the balance, the best run and when the next run opens, then Menu. The dev build also offers
-  *Play again (dev build)*, which replays the day's board, for testing.
+  up for 8 beats (blinking at the end); a step onto it scores 10.
+- The score is kept as it goes. A hit ends the run: *Run over* with the points, *New best* or
+  the best run, the time, the presses and when the next run opens, then Menu. The dev build
+  also offers *Play again (dev build)*, which replays the day's board, for testing.
 - Plays Waves' floating track. The first run shows a tip.
-- Measured: walking earns about 70 coins a minute at a press every 0.75 s and 150 at a press
+- Measured: walking scores about 70 points a minute at a press every 0.75 s and 150 at a press
   every 0.375 s, before ×10 tiles. Bots last a median of about 2 minutes (Pro), 1:45
   (Regular), 1:20 (Rookie).
+- To come: today's scores among friends, and a streak (a skin for 7 days in a row).
 
-### Build order
+### Still to decide
 
-1. ~~**Wallet**~~ Done.
-2. ~~**Solo fees and rewards**~~ Done; later changed: solo is free, first clears pay once.
-3. ~~**Endless mode**~~ Done; later made a daily run.
-4. ~~**Mode locks**~~ Done (the Unlock placeholder until in-app purchases).
-5. ~~**Co-op fees and rewards**~~ Done; every attempt pays.
-6. ~~**30 solo levels and 10 rooms per mode**~~ Done; then the single rooms became 10 per mode
-   for 1–4 players, every mode with its co-op rules (see Rooms).
-7. Later: the wallet on Supabase, in-app purchases, the currency's real name.
+- Prices of the paid modes and wings, and a full-game bundle; in-app purchases (Play Billing)
+  with ownership on the server, which needs proper sign-in (Google / Apple) first.
+- Leaderboards per room and wing (fastest time, fewest presses, per group size; friends first,
+  then global, with clears verified by replaying their presses on the server).
 
 ## Still open
 
@@ -736,5 +696,3 @@ The coin source for a player who has run out, and a relaxed way to play (`src/ga
   validate player-made levels before they're shared.
 - Practice mode or checkpoints; how progression and saves should work.
 - Whether swings should snap to the beat for a stronger rhythm feel.
-- Economy: the Endless coin rate and the fee curve need playtesting; whether a replay should
-  pay at all; real-money coin packs or only mode unlocks; prices for the mode unlocks.

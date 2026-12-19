@@ -4,20 +4,19 @@ import { MODES } from "../levels/levels";
 import { isBoss, roomsOf } from "../levels/rooms";
 import { parseLevel } from "../levels/parse";
 import { newRun } from "../game/rules";
-import { endlessOpen, isCleared, isOpen, rewardNow, TICK_MS } from "../game/session";
-import { roomFeeNow, roomRewardNow, clearedBefore } from "../game/match";
+import { isCleared, isOpen, TICK_MS } from "../game/session";
 import { drawPreview } from "../render/draw";
 import { ACCENT, PLAYER_COLORS } from "../render/theme";
 import { save, writeSave } from "../storage/save";
-import { canUnlock, coins, ownsMode, unlockMode } from "../storage/wallet";
-import { levelName, listOf, num, t, tn } from "../i18n";
+import { canUnlock, ownsMode, unlockMode } from "../storage/wallet";
+import { levelName, t, tn } from "../i18n";
 import { myId, onPartyMsg, P, partySend } from "../net/party";
 import { bestNow, friendsBest, postActivity } from "../net/social";
 import { F } from "../net/friends";
 import { colorOf } from "./friends";
-import { $, fitCanvasEl, goMenu, play, playEndless, screenOn } from "./menus";
+import { $, fitCanvasEl, goMenu, play, screenOn } from "./menus";
 import { fitSoon } from "./fit";
-import { isGuest, leaderName, onGroup, roomFacts, roomGoal, startRoom, teamShort, teamSize, withPeople } from "./room";
+import { isGuest, leaderName, onGroup, roomFacts, roomGoal, startRoom, teamSize, withPeople } from "./room";
 import { drawGroupCard, initGroupCard, renderGroupCard } from "./group";
 
 // ---------------------------------------------------------------------------
@@ -41,9 +40,10 @@ let preview: { id: string; run: Run; t0: number } | null = null;
 /** on a guest's phone: what the leader last showed */
 let leaderPick: { v: View; m: Mode; r: string } | null = null;
 
+/** a time in ticks, as the room card shows it: 42.5 s, or 1:04.0 */
+const secs = (ticks: number) => { const s = ticks * TICK_MS / 1000; return s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}` : t("secs", { n: s.toFixed(1) }); };
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const LOCK = `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
-const COIN = `<i class="coin"></i>`;
 
 /** the Rooms pane is showing */
 export const roomsOn = () => screenOn("sMenu") && $("pRoomsPane").classList.contains("on");
@@ -167,11 +167,9 @@ function renderRooms(){
   $("rrName").textContent = levelName(def);
   $("rrGoal").textContent = n > 1 ? roomGoal(def) : goalText(def);
   $("rrTags").innerHTML = chips(def).map(c => `<span>${c}</span>`).join("");
-  // what a clear pays: alone, the first clear; in a group, each person's prize
-  const prize = n > 1 ? roomRewardNow(def) : rewardNow(def);
-  $("rrPay").innerHTML = !owned || !open ? "" : prize > 0
-    ? COIN + t(n > 1 ? (clearedBefore(def) ? "lv.prizeAgainEach" : "lv.prizeFirstEach") : "lv.prizeFirst", { n: num(prize) })
-    : t("lv.prizeNone");
+  // your best time here: alone, or with a group of this size
+  const best = n > 1 ? save.roomBest?.[`${def.id}/${n}`] : save.done?.[def.id]?.ticks;
+  $("rrPay").textContent = best ? t(n > 1 ? "rm.yourBestGroup" : "rm.yourBest", { t: secs(best), n }) : "";
   renderBest(def, n);
   showPreview(def);
 }
@@ -189,7 +187,6 @@ function renderBest(def: LevelDef, n: number){
   const me = myId(), mine = list.find(b => b.mine)?.ticks ?? Infinity;
   const who = (b: { names: string[]; players: string[] }) => b.players.map((p, k) => p === me ? t("rm.you") : esc(b.names[k] ?? "?"))
     .sort((a, b) => (a === t("rm.you") ? -1 : b === t("rm.you") ? 1 : 0)).join(" & ");
-  const secs = (ticks: number) => { const s = ticks * TICK_MS / 1000; return s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}` : t("secs", { n: s.toFixed(1) }); };
   box.innerHTML = `<span class="h">${n > 1 ? t("rm.bestGroup", { n }) : t("rm.bestSolo")}</span>` + list.map(b => {
     const c = b.mine ? "#4db2ff" : colorOf(b.players.find(p => p !== me) ?? "");
     return `<span class="r${b.mine ? " me" : b.ticks < mine ? " beat" : ""}" style="--c:${c}"><i></i><b>${who(b)}</b><span>${secs(b.ticks)}</span></span>`;
@@ -223,17 +220,7 @@ function renderButton(){
     const def = chosenRoom(), i = roomsOf(mode).indexOf(def);
     if (!isOpen(def)) { off = true; title = t("rm.clearFirst", { n: i }); }
     else if (n === 1) { title = isCleared(def.id) ? t("playAgain") : t("play"); sub = t("rm.playSolo", { n: i + 1 }); }
-    else {
-      // every person pays the fee for every try; short of coins, nobody starts (alone with test
-      // bots and short: off to today's Endless run to earn some)
-      const fee = roomFeeNow(def), short = teamShort(fee), mine = fee - coins();
-      const toEndless = short.length === 1 && mine > 0 && !withPeople() && endlessOpen();
-      title = t("play");
-      // the group's size is in the panel above; the line says what each person pays
-      sub = fee > 0 ? `${t("lv.room", { n: i + 1 })} · ${COIN}${t("rm.each", { n: num(fee) })}` : t("rm.playGroup", { n: i + 1, m: n });
-      if (toEndless) sub = t("lv.shortEndless", { n: num(mine) });
-      else if (short.length) { off = true; sub = t("coop.short", { list: listOf(short) }); }
-    }
+    else { title = t("play"); sub = t("rm.playGroup", { n: i + 1, m: n }); }
   }
   b.disabled = off;
   $("rgoTitle").textContent = title;
@@ -249,7 +236,6 @@ function go(){
   if (!isOpen(def)) return;
   chosen[mode] = def.id;
   if (teamSize() === 1) { play(def); return; }
-  if (roomFeeNow(def) > coins() && !withPeople() && endlessOpen()) { playEndless(); return; }
   startRoom(def);
 }
 

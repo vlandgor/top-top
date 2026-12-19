@@ -20,12 +20,11 @@ import { drawFriends, enterFriends, initFriendsTab, inviteFriend, leaveFriends, 
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
 import { drawSandbox, initSandbox } from "./sandbox";
 import { levelHint, levelName, num, t, type Key } from "../i18n";
-import { canUnlock, coins, ownsMode } from "../storage/wallet";
+import { canUnlock, ownsMode } from "../storage/wallet";
 import { fitHud, fitText, initFit } from "./fit";
 import { onFriends } from "../net/friends";
 import { onAccount } from "../net/account";
 
-const COIN = `<i class="coin"></i>`;
 let enTimer = 0;
 /** time until the next daily Endless run: "5h 12m", or "12m" in the last hour */
 function untilTomorrow(): string {
@@ -210,9 +209,6 @@ function renderMenu(){
 /** every frame on the main menu: your boots in the top line, and the open tab's drawings */
 function drawMenu(){
   if (!screenOn("sMenu")) return;
-  // every frame, so Reset progress, a win or a fee shows at once; only touched when it changes
-  const bal = num(coins()), mc = $("meCoins");
-  if (mc.textContent !== bal) mc.textContent = bal;
   const me = fitCanvas("meCv");
   if (me) drawSkinThumb(me.c, me.w, me.h, mySkin(), false);
   if (tab === "boots") { drawBoots(); return; }
@@ -312,22 +308,21 @@ export function playEndless(again = false){
   setAccent(GOLD);
   $("hName").textContent = t("endless");
   $("hMode").textContent = t("endless.daily");
-  $("hGoalLabel").textContent = t("hud.goal.coins");
+  $("hGoalLabel").textContent = t("hud.goal.score");
   $("hTeam").classList.remove("on");
   show(null);
   toast(save.endlessBest ? "" : t("endless.tip"));
 }
 
-/** the run ended on a hit: what it earned */
+/** the run ended on a hit: its score */
 function onEndlessOver(){
   const best = save.endlessBest || 0;
-  $("enPrize").innerHTML = `${COIN}+${num(E.coins)}`;
-  const isBest = E.coins > 0 && E.coins >= best;
+  $("enPrize").textContent = t("endless.points", { n: num(E.score) });
+  const isBest = E.score > 0 && E.score >= best;
   $("enBest").textContent = isBest ? t("endless.newBest") : t("endless.best", { n: num(best) });
   $("enBest").classList.toggle("best", isBest);
   $("enTime").textContent = fmtTime(S.run?.tick || 0);
   $("enSteps").textContent = String(E.steps);
-  $("enBalance").textContent = num(coins());
   // one run a day: when the next opens; the dev build can play the day's board again to test
   $("enNext").textContent = t("endless.next", { t: untilTomorrow() });
   $("bEnAgain").hidden = !canUnlock();
@@ -350,14 +345,13 @@ function onWin(){
   // a room won alone: its time for friends' best; a first clear (it paid) for their Activity
   if (roomsOf(def.mode).some(x => x.id === def.id)) {
     recordClear(def.id, [myId()], r.tick);
-    if (S.reward > 0) postActivity(isBoss(def) ? "boss" : "clear", { room: def.id, ticks: r.tick, size: 1 });
+    if (S.first) postActivity(isBoss(def) ? "boss" : "clear", { room: def.id, ticks: r.tick, size: 1 });
   }
   $("winMode").textContent = MODES.find(m => m.id === def.mode)!.name;
   $("winName").textContent = levelName(def);
   $("winSwings").textContent = String(r.moves);
   $("winTime").textContent = fmtTime(r.tick);
   $("winAttempts").textContent = String(S.attempt);
-  $("winPrize").innerHTML = S.reward > 0 ? `${COIN}+${num(S.reward)}` : "";
   // the win used up the entry: the next level and another go both pay their fee
   const next = nextLevel(def);
   $("bNext").style.display = next ? "" : "none";
@@ -371,7 +365,7 @@ export function syncHud(){
   if (M.active) { syncRoomHud(); return; }
   const r = S.run; if (!r) return;
   if (isEndless()) {
-    const v = num(E.coins), el = $("hGoalVal");
+    const v = num(E.score), el = $("hGoalVal");
     if (el.textContent !== v) el.textContent = v;
     $("attempt").classList.remove("on");
     return;
@@ -440,7 +434,6 @@ export function showWingResults(def: WingDef, st: WingState, hits: number){
   $("hTeam").classList.remove("on");
   $("winMode").textContent = t("dungeon");
   $("winName").textContent = wingName(def);
-  $("winPrize").innerHTML = "";
   winLabels("wing.rooms", "wing.gems", "wing.hitsLabel");
   $("winSwings").textContent = `${st.seen.length}/${def.rooms.length}`;
   $("winTime").textContent = `${st.gems.length}/${gemsIn(def)}`;

@@ -174,7 +174,7 @@ function wire(){
       return;
     }
     resetSave(!canUnlock());
-    onLang();                                  // the menu's top line (coins, levels) changes too
+    onLang();                                  // the menu's top line (rooms cleared) changes too
     resetState = "done"; render();
     resetTimer = window.setTimeout(() => { resetState = ""; render(); }, 2500);
   };

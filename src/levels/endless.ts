@@ -5,7 +5,7 @@ import { rng } from "../game/bot";
 // ENDLESS — the board for an Endless run, made fresh from a seed every run. It is a Survival
 // level that never ends: one sentry walks a ring from the start, and repeating sweeps join one
 // by one the longer the run lasts, each leaving wide safe gaps that move a little every pass. Slower
-// (100 bpm) and gentler than the levels; the coins it pays are in game/endless.ts.
+// (100 bpm) and gentler than the levels; its scoring is in game/endless.ts.
 // ---------------------------------------------------------------------------
 
 export const ENDLESS_W = 9, ENDLESS_H = 6;

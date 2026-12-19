@@ -4,8 +4,7 @@ import { roomsOf } from "../levels/rooms";
 import { sfx } from "../audio/audio";
 import { save, writeSave } from "../storage/save";
 import { advance, canPress, newRun, press } from "./rules";
-import { levelReward } from "./economy";
-import { earn, ownsMode, unlockAll } from "../storage/wallet";
+import { ownsMode, unlockAll } from "../storage/wallet";
 import { E, endlessStep, endlessTick, seedOf, startEndless, today } from "./endless";
 import { endlessLevel } from "../levels/endless";
 import { arrival, keepFinds, leaveRoom, newWing, roomOf, type WingDef, type WingState } from "./wing";
@@ -13,9 +12,8 @@ import { arrival, keepFinds, leaveRoom, newWing, roomOf, type WingDef, type Wing
 // ---------------------------------------------------------------------------
 // SESSION — the live game around the pure rules: real time, input buffering, instant retry,
 // attempts and results. Rendering and menus read S; only this file changes it.
-// Solo levels are free to play; the first clear of each pays its reward, once. Endless is one
-// free run a day (startEndlessRun) on the day's board: its steps pay coins as they happen,
-// and a hit ends the run.
+// Rooms are free to play, as often as you like. Endless is one free run a day
+// (startEndlessRun) on the day's board: its steps score points, and a hit ends the run.
 // ---------------------------------------------------------------------------
 
 /** one tick of game time. hazards step every lv.beat ticks (4 by default: 120 bpm) */
@@ -51,8 +49,8 @@ export const S = {
   pickedAt: new Map<number, number>(),
   anim: null as SwingAnim | null,
   lastBeat: -1,
-  /** the coins the last win paid, for the win screen */
-  reward: 0,
+  /** the last win was this room's first clear (for friends' Activity) */
+  first: false,
   onWin: null as null | (() => void),
   /** Endless: the run ended on a hit */
   onEndlessOver: null as null | (() => void),
@@ -68,10 +66,8 @@ export const S = {
 
 export type WingNote = { kind: "key"; id: string } | { kind: "gem"; found: number; of: number } | { kind: "locked"; id: string } | { kind: "shut" } | { kind: "room" };
 
-/** a room's number within its mode, 1-based: what its reward is set by */
+/** a room's number within its mode, 1-based */
 export const levelNo = (def: LevelDef): number => roomsOf(def.mode).findIndex(r => r.id === def.id) + 1;
-/** coins a win of this level pays now: its reward the first time, nothing after */
-export const rewardNow = (def: LevelDef): number => isDone(def.id) ? 0 : levelReward(levelNo(def));
 
 /** play a solo level: free, once its mode is owned */
 export function enterLevel(def: LevelDef): boolean {
@@ -86,7 +82,7 @@ export function leaveLevel(){ keepEndlessScore(); }
 // ---- Endless: one run a day, on a board that is the same for everyone that day ------------
 /** today's run hasn't been started yet */
 export const endlessOpen = (): boolean => save.endlessDay !== today();
-/** what today's run earned (0 if it hasn't been played) */
+/** what today's run scored (0 if it hasn't been played) */
 export const endlessToday = (): number => save.endlessDay === today() ? save.endlessToday || 0 : 0;
 
 /**
@@ -111,8 +107,8 @@ let endlessKept = true;
 function keepEndlessScore(){
   if (!isEndless() || endlessKept) return;
   endlessKept = true;
-  save.endlessToday = Math.max(save.endlessToday || 0, E.coins);
-  if (E.coins > (save.endlessBest || 0)) save.endlessBest = E.coins;
+  save.endlessToday = Math.max(save.endlessToday || 0, E.score);
+  if (E.score > (save.endlessBest || 0)) save.endlessBest = E.score;
   writeSave();
 }
 
@@ -155,7 +151,7 @@ function doPress(who: Boot){
   afterChange(before);
   if (isEndless() && r.status === "play") {
     const n = endlessStep(r, who, S.now);
-    if (n) { earn(n); sfx(n > 1 ? "bonus" : "coin"); }
+    if (n) sfx(n > 1 ? "bonus" : "coin");
   }
 }
 
@@ -197,8 +193,7 @@ function onWon(){
   save.done = save.done || {};
   const prev = save.done[id];
   // the first clear pays; replays are free and pay nothing
-  S.reward = prev ? 0 : levelReward(levelNo(S.def!));
-  earn(S.reward);
+  S.first = !prev;
   const ticks = r.tick;
   if (!prev || r.moves < prev.presses || (r.moves === prev.presses && ticks < prev.ticks)) save.done[id] = { presses: r.moves, ticks };
   writeSave();
@@ -269,7 +264,6 @@ export function nextLevel(def: LevelDef): LevelDef | null {
 // ---- the Dungeon: a wing of rooms joined by doors (game/wing.ts, docs/dungeon-design.md) ----
 /**
  * Play a wing: where it was left, or from its start. `fresh` starts it over. Nothing costs
- * coins for now: the wing is a prototype (the economy for the Dungeon is still open).
  */
 export function startWing(def: WingDef, fresh = false){
   const kept = save.wings?.[def.id];
@@ -303,7 +297,7 @@ function leftRoom(){
     const gems = [...new Set([...(was?.gems || []), ...w.st.gems])];
     save.wingsDone[w.def.id] = { hits: Math.min(was?.hits ?? Infinity, w.hits), gems };
     if (save.wings) delete save.wings[w.def.id];
-    S.reward = 0;
+    S.first = false;
     writeSave();
     sfx("win");
     return;

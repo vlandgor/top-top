@@ -37,8 +37,7 @@ STATES = {
  "rooms-dest": "RS.goRooms('destination')",
  "rooms-locked": "G.S.paid=null; RS.goRooms('survival')",
  "rooms-modes-locked": "G.S.paid=null; RS.goRooms(); document.querySelectorAll('.rmode')[3]?.click()",
- "rooms-short": "(await import('/src/storage/save.ts')).save.coins=3; R.joinTeam('f1','Juno','normal'); RS.goRooms('collect')",
- "rooms-group": "(await import('/src/storage/save.ts')).save.coins=123456; R.joinTeam('f1','Juno','normal'); R.joinTeam('f2','Bolt','hard'); RS.goRooms('sequence')",
+ "rooms-group": "R.joinTeam('f1','Juno','normal'); R.joinTeam('f2','Bolt','hard'); RS.goRooms('sequence')",
  "play-hud": "U.play(L.levelsOf('sequence')[25])",
  "pause": "U.play(L.levelsOf('sequence')[25]); U.pauseAny()",
  "win": "U.play(L.levelsOf('collect')[24]); G.S.reward=123456; G.S.onWin()",
@@ -90,7 +89,7 @@ async def main():
         for lang in LANGS:
             for (w,h) in SIZES:
                 pg = await b.new_page(viewport={"width":w,"height":h})
-                save = {"coins":123456,"lang":lang,"endlessBest":12345,"roomSlots":["normal","hard","easy"],
+                save = {"lang":lang,"endlessBest":12345,
                         "done":{f"d{i}":{"presses":123,"ticks":4567} for i in range(1,30)},"attempts":{"d30":1234}}
                 await pg.add_init_script(f"localStorage.setItem('topTop.v1', {json.dumps(json.dumps(save))})")
                 await pg.goto("http://localhost:5173/"); await pg.wait_for_timeout(1500)

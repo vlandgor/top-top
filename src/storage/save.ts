@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// SAVE — cleared levels, attempts, coins and settings, kept in localStorage. How progression and
+// SAVE — cleared rooms, attempts and settings, kept in localStorage. How progression and
 // saves should finally work is still open; this is the simplest thing that works offline.
 // ---------------------------------------------------------------------------
 export interface Save {
@@ -22,11 +22,9 @@ export interface Save {
   sfx?: number;
   /** 0 = music off */
   music?: number;
-  /** the coin balance (storage/wallet.ts); left out, a new player's START_COINS */
-  coins?: number;
   /** the paid modes this player has unlocked (storage/wallet.ts) */
   owned?: string[];
-  /** Endless: the most coins one run earned */
+  /** Endless: the best score of one run */
   endlessBest?: number;
   /** Endless: the day of the last run (YYYY-MM-DD, the phone's own date), and what it earned */
   endlessDay?: string;
@@ -54,7 +52,7 @@ function loadSave(): Save {
 }
 export function writeSave(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full or blocked */ } }
 /**
- * Back to a new player: levels, best times, attempts, coins, co-op bests and the lobby, today's
+ * Back to a new player: rooms, best times, attempts, group bests, today's
  * Endless run. Settings (sound, language, the dev switch) and the boots you wear stay. Paid
  * modes stay too, as they will be bought with real money, except where unlocking is free for
  * now (the dev build: keepOwned false).

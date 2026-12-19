@@ -3,18 +3,18 @@ import { rng } from "./bot";
 import { beatOf, lethalAt } from "./hazards";
 
 // ---------------------------------------------------------------------------
-// ENDLESS — the coins of an Endless run, which is one free run a day on the day's board. Every step pays a coin when it lands a boot on a tile
-// that boot hasn't stood on in its last few steps (so turning in place pays nothing), and now
+// ENDLESS — the score of an Endless run, which is one free run a day on the day's board. Every step scores a point when it lands a boot on a tile
+// that boot hasn't stood on in its last few steps (so turning in place scores nothing), and now
 // and then a tile lights up as a ×10 for a few beats. The board is levels/endless.ts; the
-// live session (session.ts) calls these and banks each gain at once, so a run's coins are
+// live session (session.ts) calls these and keeps the score as it goes, so a run's score is
 // kept even if the app closes mid-run.
 // ---------------------------------------------------------------------------
 
-/** what an ordinary step pays */
-export const STEP_COINS = 1;
-/** a step onto the lit tile pays this many times more */
+/** what an ordinary step scores */
+export const STEP_POINTS = 1;
+/** a step onto the lit tile scores this many times more */
 export const BONUS_X = 10;
-/** a step pays only if the boot hasn't stood there in its last MEMORY steps */
+/** a step scores only if the boot hasn't stood there in its last MEMORY steps */
 export const MEMORY = 8;
 /** beats the lit tile stays lit, and beats between one going out and the next lighting up */
 export const BONUS_BEATS = 8;
@@ -41,8 +41,8 @@ export function msToTomorrow(now = new Date()): number {
 }
 
 export const E = {
-  /** coins this run */
-  coins: 0,
+  /** points this run */
+  score: 0,
   steps: 0,
   /** each boot's last MEMORY tiles */
   seen: [[], []] as [Vec[], Vec[]],
@@ -56,27 +56,27 @@ export const E = {
 
 /** what a step to `to` pays, given where that boot has been: 0 for a tile it stood on lately */
 export function stepPays(seen: readonly Vec[], to: Vec, bonus: Bonus | null, beat: number): number {
-  if (bonus && beat < bonus.until && bonus.x === to.x && bonus.y === to.y) return STEP_COINS * BONUS_X;
-  return seen.some(p => p.x === to.x && p.y === to.y) ? 0 : STEP_COINS;
+  if (bonus && beat < bonus.until && bonus.x === to.x && bonus.y === to.y) return STEP_POINTS * BONUS_X;
+  return seen.some(p => p.x === to.x && p.y === to.y) ? 0 : STEP_POINTS;
 }
 
 /** a new run: nothing earned, the boots' start tiles count as stood on */
 export function startEndless(r: Run, seed: number){
-  E.coins = 0; E.steps = 0; E.bonus = null; E.pops = [];
+  E.score = 0; E.steps = 0; E.bonus = null; E.pops = [];
   E.seen = [[{ ...r.boots[0] }], [{ ...r.boots[1] }]];
   E.rand = rng(seed ^ 0x5eed);
   E.nextBonus = 6;
 }
 
-/** a boot stepped (it already moved in `r`): the coins it earned, 0 for none */
+/** a boot stepped (it already moved in `r`): the points it scored, 0 for none */
 export function endlessStep(r: Run, who: Boot, now: number): number {
   const to = r.boots[who], beat = beatOf(r.lv, r.tick);
   const n = stepPays(E.seen[who], to, E.bonus, beat);
-  if (E.bonus && n > STEP_COINS) { E.bonus = null; E.nextBonus = beat + gap(); }
+  if (E.bonus && n > STEP_POINTS) { E.bonus = null; E.nextBonus = beat + gap(); }
   const seen = E.seen[who];
   seen.push({ ...to }); if (seen.length > MEMORY) seen.shift();
   E.steps++;
-  if (n) { E.coins += n; E.pops.push({ x: to.x, y: to.y, n, at: now }); if (E.pops.length > 8) E.pops.shift(); }
+  if (n) { E.score += n; E.pops.push({ x: to.x, y: to.y, n, at: now }); if (E.pops.length > 8) E.pops.shift(); }
   return n;
 }
 
