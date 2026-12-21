@@ -23,6 +23,8 @@ export interface WingDef {
   /** where each room sits on the wing's map (the Play tab draws it): [column, row] */
   layout: Record<string, [number, number]>;
   rooms: LevelDef[];
+  /** the wing its end leads straight into, with no results between (First Steps) */
+  then?: WingDef;
 }
 
 /** where a player is in a wing: kept in the save, so a wing goes on where it was left */
@@ -123,9 +125,11 @@ export function checkWing(w: WingDef): string[] {
     for (const d of r.doors || []) {
       if (d.to === END) { ends++; continue; }
       if (!ids.has(d.to)) { bad.push(`${r.id}: door to unknown room "${d.to}"`); continue; }
-      // arriving: the room on the far side needs a door back to here with a start
+      // arriving: the room on the far side needs a door back to here with a start, or, when the
+      // door is one-way, an A and B of its own
       const there = roomOf(w, d.to);
-      if (!(there.doors || []).some(b => b.to === r.id && b.start)) bad.push(`${r.id} → ${d.to}: ${d.to} has no door back with a start`);
+      const oneWay = !(there.doors || []).some(b => b.to === r.id) && there.map.some(row => row.includes("A"));
+      if (!oneWay && !(there.doors || []).some(b => b.to === r.id && b.start)) bad.push(`${r.id} → ${d.to}: ${d.to} has no door back with a start`);
       if (d.lock && !keys.has(d.lock)) bad.push(`${r.id}: lock "${d.lock}" has no key in the wing`);
     }
   }

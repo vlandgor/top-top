@@ -449,6 +449,28 @@ the in-game HUD's: dark, colour marks what matters, and the only filled button i
   switch, a link or a fact. Controls shows your boots between the two edge rails. New settings
   go into the section they belong to, or a new section (`src/ui/settings.ts`).
 
+## The first launch
+
+A new player opens the game straight onto the board: no menu, no questions (`src/ui/intro.ts`,
+`src/levels/wings/first.ts`). **First Steps** is four tiny rooms joined by one-way doors, one idea
+each, with a line of advice under the board that stays until the next room:
+
+| Room | Teaches | How the room makes sure |
+|---|---|---|
+| Walk | alternate the buttons | alternating reaches the door whichever boot goes first; the button to press next pulses |
+| Turn | the same button again turns the pair | the quickest way starts with R twice |
+| The edge | a boot steps back at the edge | a corridor two tiles wide with the door behind you: no way out without a step back |
+| Danger | red is deadly; wait, then go | one slow sentry between you and the door |
+
+In Turn and The edge the next button starts to pulse after 5 s without a press or 10 presses, and
+even alternating blindly gets out in the end. The last door leads straight into **The Threshold,
+alone**, with no group search and no results between. Past The Long Hall a card says it is cleared:
+**Keep going**, or **Main menu**, seen for the first time. Leaving from pause goes to the menu at once.
+
+Closing the app midway comes back to the same room (`save.intro`). Anyone with progress never sees
+it. Reset progress brings it back at the next start; in the dev build, Settings → Developer →
+**First launch** plays it at once (it starts The Threshold over too).
+
 ## How to play
 
 Opened from the **?** in the main menu's top line or from Settings → Help; closing it goes back
@@ -521,7 +543,8 @@ sign-in now, friends and online rooms next. Schema changes live in `supabase/mig
 - **Never in the way.** The game doesn't wait for the network: offline it plays on and tries
   again when the phone is back online or the app comes back to the front.
 - **Your name:** while it is still *Player*, a small panel asks *What should friends call you?*
-  on the main menu, once per app start (*Later* puts it off). Settings → Account → Name opens the
+  once per app start, and only when someone would see it: opening Add a friend, or on the menus
+  once you have a friend or are in a group (*Later* puts it off). Settings → Account → Name opens the
   same panel to change it (`src/ui/name.ts`).
 - **Settings → Account** (the first section): your name (tap to change), your friend code (tap
   to copy), Guest, and Offline with Try again when the server can't be reached

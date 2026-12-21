@@ -13,7 +13,7 @@ function onBack(){
   if (M.active && M.phase !== "over") { if (roomPaused()) unpause(); else pauseAny(); return; }
   if (S.screen === "play") { pauseAny(); return; }
   if (S.screen === "paused") { unpause(); return; }
-  if (S.screen === "won") { if (isEndless()) goMenu(); else goRooms(S.def?.mode, S.def?.id); return; }
+  if (S.screen === "won") { if (isEndless() || S.wing) goMenu(); else goRooms(S.def?.mode, S.def?.id); return; }
   if (back()) return;
   app()?.exitApp();
 }

@@ -3,8 +3,10 @@ import en from "../src/i18n/en";
 import { LANGS, levelHint, levelName, setLang, t, tn } from "../src/i18n";
 import { LEVELS } from "../src/levels/levels";
 import { ROOMS } from "../src/levels/rooms";
+import { WINGS } from "../src/levels/wings";
+import { FIRST } from "../src/levels/wings/first";
 
-const ALL = [...LEVELS, ...ROOMS];
+const ALL = [...LEVELS, ...ROOMS, ...FIRST.rooms, ...WINGS.flatMap(w => w.rooms)];
 const hints = [...new Set(ALL.map(d => d.hint).filter(Boolean))] as string[];
 const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(",");
 const bases = Object.keys(en.ui).filter(k => k.endsWith(".other")).map(k => k.slice(0, -6));

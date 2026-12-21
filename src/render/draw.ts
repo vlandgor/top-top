@@ -100,7 +100,7 @@ export function draw(){
   ctx.restore();
   if (dead) { ctx.fillStyle = rgba(C.danger, 0.28 * (1 - deadK)); ctx.fillRect(0, 0, view.w, view.h); }
   // a door out of a dungeon room isn't a win: only the end of the wing celebrates
-  if (r.status === "won" && (!S.wing || S.wing.st.cleared)) drawWin(r, accentOf(r.lv.def));
+  if (r.status === "won" && (!S.wing || (S.wing.st.cleared && !S.wing.def.then))) drawWin(r, accentOf(r.lv.def));
 }
 
 /**
@@ -378,8 +378,8 @@ function drawRoomThings(r: DoorHolder, isOpen: (i: number) => boolean, met: bool
   const pulse = 0.5 + 0.5 * Math.sin(t * 4);
   lv.doors.forEach((d, i) => {
     const x = cx(d.x), y = cy(d.y);
-    // which way is out: the board edge the door sits on
-    const ox = d.x === 0 ? -1 : d.x === lv.w - 1 ? 1 : 0, oy = d.y === 0 ? -1 : d.y === lv.h - 1 ? 1 : 0;
+    // which way is out: the board edge the door sits on (in a corner, sideways)
+    const ox = d.x === 0 ? -1 : d.x === lv.w - 1 ? 1 : 0, oy = ox ? 0 : d.y === 0 ? -1 : d.y === lv.h - 1 ? 1 : 0;
     const ang = Math.atan2(oy, ox);
     const locked = !!d.lock && !r.keys.includes(d.lock);
     const plateUp = !!d.plate && !plateDown(r, lv.plates.findIndex(p => p.id === d.plate), team);

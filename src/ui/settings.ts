@@ -9,6 +9,7 @@ import { canUnlock, setUnlockAll, unlockAll } from "../storage/wallet";
 import { $ } from "./menus";
 import { WINGS } from "../levels/wings";
 import { openHowTo } from "./howto";
+import { startIntro } from "./intro";
 import { openSandbox } from "./sandbox";
 import { A, connect, onAccount } from "../net/account";
 import { openNamePanel } from "./name";
@@ -94,6 +95,7 @@ const SECTIONS: Section[] = [
     // dev builds only: tools for making the game
     id: "dev", name: () => t("set.dev"), peek: () => unlockAll() ? t("set.on") : "", when: canUnlock,
     body: () => (save.wings?.[WINGS[0].id] ? row(t("set.wingRestart"), t("set.wingRestartSub"), `<span class="send">${CHEVRON}</span>`, "link", "setWingNew") : "")
+      + row(t("set.intro"), t("set.introSub"), `<span class="send">${CHEVRON}</span>`, "link", "setIntro")
       + row(t("set.sandbox"), t("set.sandboxSub"), `<span class="send">${CHEVRON}</span>`, "link", "setSandbox")
       + row(t("set.unlockAll"), t("set.unlockAllSub"), sw("optAll", unlockAll())),
   },
@@ -145,6 +147,8 @@ function wire(){
   // the wing forgotten: the Play tab's Dungeon starts from its first room again
   const wingNew = document.getElementById("setWingNew");
   if (wingNew) wingNew.onclick = () => { sfx("click"); if (save.wings) delete save.wings[WINGS[0].id]; writeSave(); wingNew.remove(); };
+  const intro = document.getElementById("setIntro");
+  if (intro) intro.onclick = () => { sfx("click"); startIntro(true); };
   const sbx = document.getElementById("setSandbox");
   if (sbx) sbx.onclick = () => { sfx("click"); openSandbox(); };
   const how = document.getElementById("setHow");

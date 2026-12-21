@@ -18,6 +18,7 @@ import { initCanvas, resize } from "./render/canvas";
 import { draw } from "./render/draw";
 import { drawPreviews, goMenu, initMenus, openAddLink, syncHud } from "./ui/menus";
 import { initDungeon, tickDungeon } from "./ui/dungeon";
+import { introDue, startIntro, tickIntro } from "./ui/intro";
 
 // boot: wire inputs and screens, then run the frame loop. Game time moves in fixed ticks
 // inside update(); drawing happens once per animation frame.
@@ -27,6 +28,7 @@ function loop(ts: number){
   update(dt);
   updateMatch(dt);
   tickDungeon();
+  tickIntro();
   updateMusic(transport());
   draw();
   syncHud();
@@ -67,7 +69,9 @@ initUnlocks();
 initFriends(presenceNow);
 initParty(); initInvites(); initNamePanel();
 initAccount();
+// a new player starts on the board, not on the menu
 resize(); goMenu();
+if (introDue()) startIntro();
 // the web build opened from an add link (?add=<code>): Add a friend with that code
 if (/[?&]add=/.test(location.search)) openAddLink(location.search);
 requestAnimationFrame(loop);

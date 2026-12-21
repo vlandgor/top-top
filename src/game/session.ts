@@ -222,7 +222,7 @@ export function update(dt: number){
   }
   if (r.status === "won") {
     // a dungeon room left by a door: the next room comes in at once; the end of the wing shows its results
-    if (S.wing && !S.wing.st.cleared) { if (S.now - S.wonAt > 0.12) enterRoom(); return; }
+    if (S.wing && (!S.wing.st.cleared || S.wing.def.then)) { if (S.now - S.wonAt > 0.12) { if (S.wing.st.cleared) nextWing(); enterRoom(); } return; }
     if (S.onWin && S.now - S.wonAt > 0.7) { S.screen = "won"; S.onWin(); }
     return;
   }
@@ -282,17 +282,31 @@ function enterRoom(first = false){
   const def = roomOf(w.def, w.st.room);
   if (!first && prev && prev.exit >= 0) {
     const d = prev.lv.doors[prev.exit];
-    w.slide = { t0: S.now, dx: d.x === 0 ? -1 : d.x === prev.lv.w - 1 ? 1 : 0, dy: d.y === 0 ? -1 : d.y === prev.lv.h - 1 ? 1 : 0 };
+    const dx = d.x === 0 ? -1 : d.x === prev.lv.w - 1 ? 1 : 0;
+    w.slide = { t0: S.now, dx, dy: dx ? 0 : d.y === 0 ? -1 : d.y === prev.lv.h - 1 ? 1 : 0 };
   } else w.slide = null;
   S.def = def; S.lv = parseLevel(def);
   restart();
   S.onWingNote?.({ kind: "room" });
 }
 
+/** a wing that leads straight into another: that one, where it was left or from its start */
+function nextWing(){
+  const def = S.wing!.def.then!;
+  S.wing = { def, st: save.wings?.[def.id] ?? newWing(def), hits: 0, slide: null };
+  keepWing();
+}
+
 /** you went through a door: keep what the room gave you, then on to the next room or the wing's end */
 function leftRoom(){
   const w = S.wing!;
   w.st = leaveRoom(w.st, S.run!);
+  if (w.st.cleared && w.def.then) {
+    if (save.wings) delete save.wings[w.def.id];
+    writeSave();
+    sfx("bonus");
+    return;
+  }
   if (w.st.cleared) {
     save.wingsDone = save.wingsDone || {};
     const was = save.wingsDone[w.def.id];

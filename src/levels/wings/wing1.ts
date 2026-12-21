@@ -52,6 +52,7 @@ export const WING1: WingDef = {
     {
       // the first trial: the walls sweep across, and the gaps move; the doors open after 16 beats
       id: "dg1-hall", name: "The Long Hall", mode: "survival", kind: "trial", beat: 4, survive: 16,
+      hint: "Red walls sweep across. Stand in the gap until the doors open",
       map: [
         ".........",
         ".........",

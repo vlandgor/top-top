@@ -5,6 +5,7 @@ import { newRun, press, advance } from "../src/game/rules";
 import { solve, replay } from "../src/game/solver";
 import { arrival, checkWing, END, keepFinds, leaveRoom, newWing, roomOf, type WingDef } from "../src/game/wing";
 import { WINGS } from "../src/levels/wings";
+import { FIRST } from "../src/levels/wings/first";
 
 // Every wing must be finishable by a person: each door reachable from every way into its room,
 // at a human pace (a press every other tick), the keys and gems reachable, and locks holding.
@@ -21,7 +22,7 @@ function entries(w: WingDef, id: string): { from: string; start: readonly [Vec, 
 }
 const allKeys = (w: WingDef) => w.rooms.flatMap(r => (r.keys || []).map(k => k.trim().split(/\s+/)[1]));
 
-for (const w of WINGS) {
+for (const w of [FIRST, ...WINGS]) {
   describe(`wing ${w.id}`, () => {
     it("is a sound map: doors lead somewhere, arrivals have starts, locks have keys, there is an end", () => {
       expect(checkWing(w)).toEqual([]);

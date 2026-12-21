@@ -18,6 +18,7 @@ import { checkNewBoots, drawBoots, enterBoots, initBoots } from "./skins";
 import { drawSettings, enterSettings, onLanguage } from "./settings";
 import { drawFriends, enterFriends, initFriendsTab, inviteFriend, leaveFriends, menuFriends, onAskNote, openAdd } from "./friends";
 import { drawHowTo, initHowTo, openHowTo } from "./howto";
+import { endIntro, inFirstSteps, introRoom } from "./intro";
 import { drawSandbox, initSandbox } from "./sandbox";
 import { levelHint, levelName, num, t, type Key } from "../i18n";
 import { canUnlock, ownsMode } from "../storage/wallet";
@@ -279,6 +280,7 @@ export function showPause(){
   $("bRestart").hidden = guest || (!M.active && isEndless());
   $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : !M.active && isEndless() ? "endless.menu" : !M.active && S.wing ? "wing.leave" : "rm.title");
   if (!M.active && isEndless()) $("pauseName").textContent = t("endless");
+  if (!M.active && inFirstSteps()) $("bPauseLevels").textContent = t("intro.menu");
   if (!M.active && S.wing) $("pauseName").textContent = `${wingName(S.wing.def)} · ${levelName(S.def!)}`;
   if (M.active && M.wing) { $("pauseName").textContent = `${wingName(M.wing.def)} · ${levelName(M.def!)}`; $("bPauseLevels").textContent = t("wing.leave"); }
   $("pauseTitle").textContent = t(M.active && M.net ? "pause.online" : "pause.title");
@@ -335,10 +337,18 @@ function onEndlessOver(){
 
 let toastTimer = 0;
 export function toast(text: string){
+  $("toast").classList.remove("coach");
   const t = $("toast");
   t.textContent = text; t.classList.toggle("on", !!text);
   clearTimeout(toastTimer);
   if (text) toastTimer = window.setTimeout(() => t.classList.remove("on"), 6000);
+}
+
+/** a line of advice in the first launch: bigger, and it stays until the next one */
+export function coach(text: string){
+  toast(text);
+  clearTimeout(toastTimer);
+  $("toast").classList.toggle("coach", !!text);
 }
 
 function onWin(){
@@ -359,7 +369,7 @@ function onWin(){
   const next = nextLevel(def);
   $("bNext").style.display = next ? "" : "none";
   $("bNext").textContent = t("rm.next");
-  $("bRetry").textContent = t("win.retry");
+  $("bRetry").textContent = t("win.retry"); $("bRetry").style.display = "";
   show("sWin");
 }
 
@@ -422,7 +432,7 @@ function syncWingHud(r: Run){
 export function wingNote(n: WingNote){
   switch (n.kind) {
     // each room wears its mode's colour, like a level of that mode
-    case "room": toast(""); setAccent(ACCENT[S.def!.mode]); break;
+    case "room": toast(""); setAccent(ACCENT[S.def!.mode]); introRoom(); break;
     case "key": toast(t("wing.gotKey")); break;
     case "gem": toast(t("wing.gotGem", { a: n.found, b: n.of })); break;
     case "locked": toast(t("wing.locked")); break;
@@ -442,9 +452,19 @@ export function showWingResults(def: WingDef, st: WingState, hits: number){
   $("winTime").textContent = `${st.gems.length}/${gemsIn(def)}`;
   $("winAttempts").textContent = String(hits);
   $("bNext").style.display = "none";
-  $("bRetry").textContent = t(M.wing ? "dg.findNew" : "wing.again");
+  $("bRetry").textContent = t(M.wing ? "dg.findNew" : "wing.again"); $("bRetry").style.display = "";
   $("bWinLevels").textContent = t("back");
   show("sWin");
+}
+/** the first launch: The Long Hall is behind you. Go on, or see the menu for the first time */
+export function showHallCard(){
+  const w = S.wing!;
+  showWingResults(w.def, w.st, w.hits);
+  $("winMode").textContent = wingName(w.def);
+  $("winName").textContent = levelName(roomOf(w.def, "dg1-hall"));
+  $("bNext").style.display = ""; $("bNext").textContent = t("intro.goOn");
+  $("bRetry").style.display = "none";
+  $("bWinLevels").textContent = t("intro.menu");
 }
 /** the three numbers on the results screen: their labels */
 function winLabels(a: Key, b: Key, c: Key){
@@ -538,10 +558,13 @@ export function initMenus(){
     if (M.active) { againRoom(); return; }
     S.attempt++; restart(); show(null);
   });
-  on("bPauseLevels", () => { if (M.active) roomLevels(); else if (isEndless() || S.wing) goMenu(); else goRooms(S.def?.mode, S.def?.id); });
+  on("bPauseLevels", () => { if (M.active) roomLevels(); else if (isEndless() || S.wing) { endIntro(); goMenu(); } else goRooms(S.def?.mode, S.def?.id); });
   on("bEnAgain", () => playEndless(true));
   on("bEnMenu", () => goMenu());
-  on("bNext", () => { const n = S.def && nextLevel(S.def); if (n) play(n); });
+  on("bNext", () => {
+    if (S.wing) { resume(); show(null); return; }        // the first launch's card: on through the wing
+    const n = S.def && nextLevel(S.def); if (n) play(n);
+  });
   on("bRetry", () => {
     if (M.wing) { goDungeon(true); return; }
     if (S.wing) { playWing(S.wing.def, true); return; }

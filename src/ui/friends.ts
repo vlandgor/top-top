@@ -15,6 +15,7 @@ import { skinById } from "../render/skins";
 import { ACCENT } from "../render/theme";
 import { save } from "../storage/save";
 import { $, fitCanvasEl } from "./menus";
+import { askName } from "./name";
 import { inMyGroup, inviteToTeam, joinTeam, onGroup, teamSize } from "./room";
 import { drawGroupCard, initGroupCard, renderGroupCard } from "./group";
 import { fitSoon } from "./fit";
@@ -54,9 +55,9 @@ const sentTo = new Set<string>();
 /** what you're doing, where, wearing what, with whom, and your rooms cleared per mode */
 export function presenceNow(): Presence {
   const def = M.active ? M.def : S.screen === "play" || S.screen === "paused" || S.screen === "won" ? S.def : null;
-  const wing = M.wing?.def.id ?? S.wing?.def.id;
+  const wing = M.wing?.def.id ?? (def ? S.wing?.def.id : undefined);
   const pr: Presence = { a: M.active ? "room" : def ? "solo" : "menus", s: save.skin };
-  if (wing) pr.w = wing;
+  if (wing && WINGS.some(w => w.id === wing)) pr.w = wing;
   else if (def && !def.endless) {
     const n = roomsOf(def.mode).findIndex(r => r.id === def.id) + 1;
     if (n > 0) { pr.m = def.mode; pr.r = n; }
@@ -281,6 +282,7 @@ export function openAdd(code = ""){
   input.value = code.toUpperCase().replace(CODE_CHARS, "").slice(0, 6);
   $("frAdd").hidden = false;
   renderAdd();
+  askName();                                   // friends will see it: ask now if it is still Player
 }
 function closeAdd(){ $("frAdd").hidden = true; msg = { text: "", tone: "" }; }
 
