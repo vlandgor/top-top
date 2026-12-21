@@ -16,7 +16,7 @@ SHOTS = len(sys.argv) > 1 and sys.argv[1] == "shots"
 IMPORTS = """const U=await import('/src/ui/menus.ts'),R=await import('/src/ui/room.ts'),L=await import('/src/levels/levels.ts'),
 RM=await import('/src/levels/rooms.ts'),G=await import('/src/game/session.ts'),MT=await import('/src/game/match.ts'),H=await import('/src/ui/howto.ts'),
 D=await import('/src/ui/dungeon.ts'),RS=await import('/src/ui/rooms.ts'),N=await import('/src/net/party.ts'),FR=await import('/src/net/friends.ts'),A=await import('/src/net/account.ts');"""
-FR_SETUP = """A.A.profile={id:'me',name:'Vlad',code:'K7P4QX'}; A.A.status='online';
+FR_SETUP = """await (await import('/src/net/backend.ts')).openBackend(); A.A.profile={id:'me',name:'Vlad',code:'K7P4QX'}; A.A.status='online';
   const d=(h)=>new Date(Date.now()-h*3600e3).toISOString();
   FR.F.list=[{id:'r1',name:'Maximilian-Long',kind:'incoming',since:d(1),lastSeen:d(1)},{id:'p1',name:'Dad',kind:'friend',since:d(600),lastSeen:d(0)},
     {id:'p2',name:'Oksana',kind:'friend',since:d(900),lastSeen:d(0)},{id:'p3',name:'Dmytro',kind:'friend',since:d(300),lastSeen:d(26)},{id:'o1',name:'Orbit',kind:'outgoing',since:d(3),lastSeen:d(3)}];
@@ -53,8 +53,8 @@ STATES = {
  "dungeon": "D.goDungeon()",
  "dungeon-search": "D.goDungeon(true)",
  "dungeon-ready": "D.goDungeon(); D.formGroupNow()",
- "room-hud": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<40;i++) MT.updateMatch(0.125)",
- "room-over": "R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<6000 && MT.M.active;i++) MT.updateMatch(0.125)",
+ "room-hud": "R.joinTeam('f1','Juno','normal'); R.joinTeam('f2','Bolt','hard'); R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<40;i++) MT.updateMatch(0.125)",
+ "room-over": "R.joinTeam('f1','Juno','normal'); R.joinTeam('f2','Bolt','hard'); R.startRoom(RM.roomsOf('collect')[8]); for(let i=0;i<6000 && MT.M.active;i++) MT.updateMatch(0.125)",
  "rooms-guest": "N.P.role='guest'; N.P.hostId='h'; N.P.seats=[{k:'player',id:'h',name:'Maximilian'},{k:'player',id:'me',name:'Me'},{k:'open'},{k:'open'}]; RS.goRooms('waves')",
 }
 AUDIT = r"""() => {
@@ -114,4 +114,4 @@ async def main():
         for (name, kind, path), where in sorted(total.items()):
             print(f"[{name}] {kind}  {path}  ({len(where)}x)  e.g. {where[0]}" + (f" | {where[-1]}" if len(where)>1 else ""))
         await b.close()
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

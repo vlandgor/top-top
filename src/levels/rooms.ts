@@ -93,7 +93,6 @@ const made = (m: Mode) => { const first = HANDMADE.find(r => r.mode === m)!; ret
 export const ROOMS: LevelDef[] = [...picked("destination"), ...made("collect"), ...picked("sequence"), ...made("survival"), ...picked("waves")]
   .map(r => r.proof || !PROOFS[r.id] ? r : { ...r, proof: PROOFS[r.id] });
 
-export function roomById(id: string): LevelDef | undefined { return ROOMS.find(r => r.id === id); }
 export function roomsOf(mode: Mode): LevelDef[] { return ROOMS.filter(r => r.mode === mode); }
 /** room 10 of each mode is its boss: made for quick hands */
 export function isBoss(def: LevelDef): boolean { const list = roomsOf(def.mode); return list.length === 10 && list[9].id === def.id; }

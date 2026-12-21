@@ -54,4 +54,3 @@ export const MODES: ModeInfo[] = [
 export const LEVELS: LevelDef[] = [...DESTINATION, ...COLLECT, ...SEQUENCE, ...SURVIVAL, ...WAVES];
 
 export function levelsOf(mode: Mode): LevelDef[] { return LEVELS.filter(l => l.mode === mode); }
-export function levelById(id: string): LevelDef | undefined { return LEVELS.find(l => l.id === id); }

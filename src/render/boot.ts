@@ -3,6 +3,7 @@
 // origin; the caller rotates it. `left` mirrors it so the big toe is on the inner side.
 // A skin (skins.ts) prints its pattern on the sole, between the fill and the outlines.
 import type { Skin } from "./skins";
+import { sprite } from "./sprites";
 export interface BootStyle { body: string; edge: string; detail: string; glow: string; glowSize: number; skin?: Skin }
 
 function solePath(c: CanvasRenderingContext2D, L: number, W: number){
@@ -42,5 +43,22 @@ export function drawBoot(c: CanvasRenderingContext2D, x: number, y: number, angl
   // the shaft opening over the heel
   c.beginPath(); c.ellipse(0, L * 0.27, W * 0.3, L * 0.16, 0, 0, Math.PI * 2);
   c.lineWidth = lw * 1.3; c.stroke();
+  c.restore();
+}
+
+/**
+ * drawBoot, stamped (sprites.ts): a boot looks the same whichever way it faces, so it is drawn
+ * once, toe up, and turned. Its print, outlines and glow are the costly parts. Keep `len` and
+ * the glow steady from frame to frame and animate `scale` and `angle` instead.
+ */
+export function stampBoot(c: CanvasRenderingContext2D, x: number, y: number, angle: number, left: boolean,
+                          len: number, st: BootStyle, scale = 1){
+  const k = c.getTransform().a;                            // the canvas isn't turned here, so this is its pixel density
+  const half = Math.ceil(len * 0.56 + st.glowSize * 1.5 / k) + 1;
+  const sp = sprite(`boot|${st.skin?.id}|${left}|${st.body}|${st.edge}|${st.detail}|${st.glow}|${st.glowSize}|${len}|${k}`, half * 2, half * 2, k,
+    b => drawBoot(b, half, half, 0, left, len, st));
+  c.save();
+  c.translate(x, y); c.rotate(angle); c.scale(scale, scale);
+  c.drawImage(sp.cv, -half, -half, sp.w, sp.h);
   c.restore();
 }

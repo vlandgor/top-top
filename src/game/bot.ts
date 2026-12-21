@@ -1,5 +1,6 @@
-import type { Boot, Vec } from "../core/types";
-import { beatOf, lethalAt } from "./hazards";
+import type { Boot, Level, Vec } from "../core/types";
+import { dirBetween, DIRS } from "../core/dirs";
+import { beatOf, dangerAt } from "./hazards";
 import { itemLive, nextTileOf } from "./rules";
 import { pressPair, roomMet, type Room } from "./room";
 
@@ -49,8 +50,74 @@ const HORIZON = 40;
 /** extra ticks a light "costs" when someone else is on it */
 const CLAIMED = 40, CLOSER = 16;
 
-interface Node { a: Vec; b: Vec; since: number; parent: Node | null; act: Action; presses: number }
-interface Plan { tick0: number; acts: Action[]; states: Node[]; target: number; i: number; order?: number }
+/** `states[i]` is where the pair should be standing (its pairId) before `acts[i]` */
+interface Plan { tick0: number; acts: Action[]; states: number[]; target: number; i: number; order?: number }
+
+// ---- the look-ahead's working memory -------------------------------------------------------
+// A plan looks at tens of thousands of positions, and it runs on the phone in the middle of a
+// frame. So positions are plain numbers in reused arrays: no objects, no string keys.
+//
+// A pair's place is one number, its pairId: the left boot's tile * 8 + the direction from it to
+// the right boot. Nodes are rows of the N arrays; each tick's layer is a run of rows. Within a
+// layer, `mark` finds the node already standing in the same place with the same wait left.
+interface Tables { moves: Int32Array; items: Uint8Array }
+const tables = new WeakMap<Level, Tables>();
+/** per level: where each press takes each pair (filled in as asked, stored + 1), and which tiles have items */
+function tablesOf(lv: Level): Tables {
+  let t = tables.get(lv);
+  if (!t) {
+    t = { moves: new Int32Array(lv.w * lv.h * 16), items: new Uint8Array(lv.w * lv.h) };
+    for (const k of lv.itemsAt.keys()) t.items[k] = 1;
+    tables.set(lv, t);
+  }
+  return t;
+}
+const pairId = (lv: Level, boots: readonly [Vec, Vec]) => (boots[0].y * lv.w + boots[0].x) * 8 + dirBetween(boots[0], boots[1]);
+/** the right boot's tile */
+const tileB = (lv: Level, id: number) => (id >> 3) + DIRS[id & 7].y * lv.w + DIRS[id & 7].x;
+function moved(lv: Level, tb: Tables, id: number, who: Boot): number {
+  const at = id * 2 + who, known = tb.moves[at];
+  if (known) return known - 1;
+  const a = id >> 3, b = tileB(lv, id);
+  const boots: [Vec, Vec] = [{ x: a % lv.w, y: Math.floor(a / lv.w) }, { x: b % lv.w, y: Math.floor(b / lv.w) }];
+  const to = nextTileOf(lv, boots, who);
+  boots[who] = { x: to.x, y: to.y };
+  const next = pairId(lv, boots);
+  tb.moves[at] = next + 1;
+  return next;
+}
+let cap = 1 << 14;
+let nId = new Int32Array(cap), nParent = new Int32Array(cap), nPresses = new Uint16Array(cap), nSince = new Uint8Array(cap), nAct = new Uint8Array(cap);
+let mark = new Int32Array(0);
+function grow(){
+  cap *= 2;
+  const more = <T extends Int32Array | Uint16Array | Uint8Array>(old: T): T => { const n = new (old.constructor as new (n: number) => T)(cap); n.set(old); return n; };
+  nId = more(nId); nParent = more(nParent); nPresses = more(nPresses); nSince = more(nSince); nAct = more(nAct);
+}
+/** start a search from where the pair stands: node 0. Returns the layer count so far, 1 */
+function begin(lv: Level, id: number, since: number, pace: number): number {
+  const size = lv.w * lv.h * 8 * (pace + 1);
+  if (mark.length < size) mark = new Int32Array(size);
+  mark.fill(-1, 0, size);
+  nId[0] = id; nSince[0] = since; nParent[0] = -1; nAct[0] = 0; nPresses[0] = 0;
+  return 1;
+}
+/** add a node to the layer that starts at `lo`; the same place keeps the one with fewer presses */
+function add(n: number, lo: number, pace: number, id: number, since: number, parent: number, act: Action, presses: number): number {
+  const k = id * (pace + 1) + since, old = mark[k];
+  const at = old >= lo ? old : n;
+  if (at === old && presses >= nPresses[old]) return n;
+  if (at === n && n >= cap) grow();
+  mark[k] = at; nId[at] = id; nSince[at] = since; nParent[at] = parent; nAct[at] = act; nPresses[at] = presses;
+  return at === n ? n + 1 : n;
+}
+/** the route to a node: what to press each tick, and where the pair stands before each */
+function route(node: number, last?: Action): { acts: Action[]; states: number[] } {
+  const acts: Action[] = [], states: number[] = [];
+  if (last !== undefined) { acts.push(last); states.push(nId[node]); }
+  for (let c = node; nParent[c] >= 0; c = nParent[c]) { acts.push(nAct[c] as Action); states.push(nId[nParent[c]]); }
+  return { acts: acts.reverse(), states: states.reverse() };
+}
 
 /** a small seeded random generator (mulberry32) */
 export function rng(seed: number): () => number {
@@ -62,6 +129,28 @@ export function rng(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** moving is tried before waiting */
+const ORDER: readonly Action[] = [1, 2, 0];
+
+/** of a layer's nodes, the first with the fewest presses */
+function fewest(lo: number, hi: number): number {
+  let m = lo;
+  for (let c = lo + 1; c < hi; c++) if (nPresses[c] < nPresses[m]) m = c;
+  return m;
+}
+/** of a layer's nodes, the first that stands nearest any of the tiles (then with fewer presses) */
+function nearest(lv: Level, lo: number, hi: number, tiles: readonly Vec[], thenFewest = false): number {
+  let m = lo, md = Infinity;
+  for (let c = lo; c < hi; c++) {
+    const a = nId[c] >> 3, b = tileB(lv, nId[c]);
+    const ax = a % lv.w, ay = (a - ax) / lv.w, bx = b % lv.w, by = (b - bx) / lv.w;
+    let d = Infinity;
+    for (const q of tiles) d = Math.min(d, Math.max(Math.abs(ax - q.x), Math.abs(ay - q.y)), Math.max(Math.abs(bx - q.x), Math.abs(by - q.y)));
+    if (d < md || (thenFewest && d === md && d < Infinity && nPresses[c] < nPresses[m])) { m = c; md = d; }
+  }
+  return m;
 }
 
 const cheb = (p: Vec, q: Vec) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
@@ -107,54 +196,56 @@ export class Bot {
     if (!pl || pl.i >= pl.acts.length || pl.tick0 + pl.i !== room.tick) return false;
     if (pl.target >= 0 && room.taken[pl.target]) return false;
     if (pl.order !== undefined && pl.order !== room.nextOrder) return false;
-    const st = pl.states[pl.i];
-    return same(st.a, p.boots[0]) && same(st.b, p.boots[1]);
+    return pl.states[pl.i] === pairId(room.lv, p.boots);
   }
 
   /** plan a route. `react`: ticks of standing still first, the time it takes to decide */
   private think(room: Room, team: readonly (Bot | null)[], react = this.skill.react): void {
     const lv = room.lv, p = room.pairs[this.me], { pace } = this.skill;
-    const T = room.tick;
-    const wait = (t: number) => t < react;
-
-    const root: Node = { a: { ...p.boots[0] }, b: { ...p.boots[1] }, since: p.lastMoveTick < 0 ? pace : Math.min(pace, T - p.lastMoveTick), parent: null, act: 0, presses: 0 };
-    const first = new Map<number, { node: Node; t: number }>();    // light -> soonest node standing on it
-    let layer: Node[] = [root];
-    /** the deepest layer anything was still alive in, for when nothing lives to the horizon */
-    let lastAlive: Node[] = [root];
+    const T = room.tick, tb = tablesOf(lv);
     // Sequence: a light out of turn is a fall, so it counts as deadly; only the next one is a goal
-    const wrong = (q: Vec, beat: number) => (lv.itemsAt.get(q.y * lv.w + q.x) || []).some(i =>
-      lv.items[i].order && lv.items[i].order !== room.nextOrder && !room.taken[i] && itemLive(lv.items[i], beat));
-    const deadly = (q: Vec, tick: number) => !!lethalAt(lv, q.x, q.y, tick) || (lv.ordered > 0 && wrong(q, beatOf(lv, tick)));
-    for (let t = 0; t < HORIZON && layer.length; t++) {
-      const next = new Map<string, Node>();
-      const tick = T + t, beat = beatOf(lv, tick);
-      for (const n of layer) {
+    const ordered = new Map<number, Uint8Array>();
+    const badAt = (tick: number): Uint8Array => {
+      const danger = dangerAt(lv, tick);
+      if (!lv.ordered) return danger;
+      const beat = beatOf(lv, tick);
+      let m = ordered.get(beat);
+      if (!m) {
+        ordered.set(beat, m = danger.slice());
+        lv.items.forEach((it, i) => { if (it.order && it.order !== room.nextOrder && !room.taken[i] && itemLive(it, beat)) m![it.y * lv.w + it.x] = 1; });
+      }
+      return m;
+    };
+    /** light -> how to be standing on it soonest: the node before, and the press that gets there */
+    const first = new Map<number, { from: number; act: Action; t: number }>();
+    let n = begin(lv, pairId(lv, p.boots), p.lastMoveTick < 0 ? pace : Math.min(pace, T - p.lastMoveTick), pace);
+    let lo = 0;                                            // this tick's layer is [lo, hi)
+    /** the deepest layer anything was still alive in, for when nothing lives to the horizon */
+    let aliveLo = 0, aliveHi = 1;
+    for (let t = 0; t < HORIZON && lo < n; t++) {
+      const hi = n, beat = beatOf(lv, T + t), now = badAt(T + t), soon = badAt(T + t + 1);
+      for (let c = lo; c < hi; c++) {
+        const since = nSince[c], from = nId[c];
         // moving is tried before waiting, so of equally quick routes the kept one moves early
-        for (const act of [1, 2, 0] as Action[]) {
-          if (act && (n.since < pace || wait(t))) continue;
-          let a = n.a, b = n.b;
-          if (act) {
-            const who: Boot = act === 1 ? 0 : 1, to = nextTileOf(lv, [a, b], who);
-            if (who === 0) a = { x: to.x, y: to.y }; else b = { x: to.x, y: to.y };
-            if (deadly(a, tick) || deadly(b, tick)) continue;
-          }
-          if (deadly(a, tick + 1) || deadly(b, tick + 1)) continue;
-          const node: Node = { a, b, since: act ? 1 : Math.min(pace, n.since + 1), parent: n, act, presses: n.presses + (act ? 1 : 0) };
-          for (const q of [a, b]) for (const i of lv.itemsAt.get(q.y * lv.w + q.x) || [])
-            if (!room.taken[i] && !first.has(i) && itemLive(lv.items[i], beat) && (!lv.items[i].order || lv.items[i].order === room.nextOrder)) first.set(i, { node, t });
-          const k = `${a.x},${a.y},${b.x},${b.y},${node.since}`;
-          const old = next.get(k);
-          if (!old || node.presses < old.presses) next.set(k, node);   // same place, fewer presses wins
+        for (let k = 0; k < 3; k++) {
+          const act = ORDER[k];
+          if (act && (since < pace || t < react)) continue;
+          const id = act ? moved(lv, tb, from, act === 1 ? 0 : 1) : from;
+          const a = id >> 3, b = tileB(lv, id);
+          if (act && (now[a] || now[b])) continue;
+          if (soon[a] || soon[b]) continue;
+          if (tb.items[a] || tb.items[b]) for (const q of [a, b]) for (const i of lv.itemsAt.get(q) || [])
+            if (!room.taken[i] && !first.has(i) && itemLive(lv.items[i], beat) && (!lv.items[i].order || lv.items[i].order === room.nextOrder)) first.set(i, { from: c, act, t });
+          n = add(n, hi, pace, id, act ? 1 : Math.min(pace, since + 1), c, act, nPresses[c] + (act ? 1 : 0));
         }
       }
-      layer = [...next.values()];
-      if (layer.length) lastAlive = layer;
+      lo = hi;
+      if (n > hi) { aliveLo = hi; aliveHi = n; }
     }
 
     // pick a light: soonest, unless another bot has it or a teammate is clearly closer
-    let best: { node: Node; score: number; item: number } | null = null;
-    for (const [i, { node, t }] of first) {
+    let best: { from: number; act: Action; score: number; item: number } | null = null;
+    for (const [i, { from, act, t }] of first) {
       const it = lv.items[i];
       let score = t;
       if (team.some(o => o && o !== this && o.target === i)) score += CLAIMED;
@@ -163,30 +254,26 @@ export class Bot {
         if (j === this.me || !o.alive || team[j]) return;            // bots are handled by claims
         if (Math.min(cheb(o.boots[0], it), cheb(o.boots[1], it)) < myD) score += CLOSER;
       });
-      if (!best || score < best.score) best = { node, score, item: i };
+      if (!best || score < best.score) best = { from, act, score, item: i };
     }
     // nothing in reach: of the routes still alive at the horizon, the one that ends nearest an
     // open light (an unclaimed one if there is any), followed for a few steps
-    let end: Node | null = best?.node ?? null;
-    if (!end && layer.length) {
+    let end = -1;
+    if (!best && lo < n) {
       const open = lv.items.map((_, i) => i).filter(i => !room.taken[i] && itemLive(lv.items[i], beatOf(lv, T)) && (!lv.items[i].order || lv.items[i].order === room.nextOrder));
       const free = open.filter(i => !team.some(o => o && o !== this && o.target === i));
       const goals = (free.length ? free : open).map(i => lv.items[i]);
-      const dist = (n: Node) => Math.min(...goals.map(g => Math.min(cheb(n.a, g), cheb(n.b, g))));
       // nothing to collect at all (Survival): the safe route with the fewest presses, so it holds still when it can
-      end = goals.length ? layer.reduce((m, n) => (dist(n) < dist(m) ? n : m)) : layer.reduce((m, n) => (n.presses < m.presses ? n : m));
+      end = goals.length ? nearest(lv, lo, n, goals) : fewest(lo, n);
     }
-    if (!end) {
+    if (!best && end < 0) {
       // no way to live through the next few seconds while standing still to decide: decide at once
       if (react) return this.think(room, team, 0);
       // still none: the route that lives longest, and think again on the way
-      end = lastAlive.reduce((m, n) => (n.presses < m.presses ? n : m));
-      if (end === root) { this.plan = null; this.target = -1; return; }
+      end = fewest(aliveLo, aliveHi);
+      if (end === 0) { this.plan = null; this.target = -1; return; }
     }
-    const path: Node[] = [];
-    for (let c: Node | null = end; c && c.parent; c = c.parent) path.push(c);
-    path.reverse();
-    const acts = path.map(n => n.act), states = [root, ...path.slice(0, -1)];
+    const { acts, states } = best ? route(best.from, best.act) : route(end);
     if (!best) acts.length = Math.min(acts.length, pace * 3);
     this.plan = { tick0: T, acts, states, target: best ? best.item : -1, i: 0, order: lv.ordered ? room.nextOrder : undefined };
     this.target = best ? best.item : -1;
@@ -236,53 +323,43 @@ export class Bot {
    */
   private seek(room: Room, job: Job): void {
     const lv = room.lv, p = room.pairs[this.me], { pace } = this.skill, T = room.tick;
-    const goal = (q: Vec) => job.tiles.some(t => same(t, q));
+    const tb = tablesOf(lv);
+    const goal = new Uint8Array(lv.w * lv.h), shut = new Uint8Array(lv.w * lv.h);
+    for (const q of job.tiles) goal[q.y * lv.w + q.x] = 1;
     // never onto a door that isn't the job, open or not: it may open on the way, and the first
     // pair through takes the whole team
-    const shut = new Set(lv.doors.filter(d => !goal(d)).map(d => d.y * lv.w + d.x));
-    const deadly = (q: Vec, tick: number) => !!lethalAt(lv, q.x, q.y, tick);
-    const root: Node = { a: { ...p.boots[0] }, b: { ...p.boots[1] }, since: p.lastMoveTick < 0 ? pace : Math.min(pace, T - p.lastMoveTick), parent: null, act: 0, presses: 0 };
-    const there = (n: Node) => goal(n.a) || goal(n.b);
-    let layer: Node[] = [root], found: Node | null = null, lastAlive: Node[] = [root];
-    const holding = job.hold && there(root);
-    for (let t = 0; t < HORIZON && layer.length && !found; t++) {
-      const next = new Map<string, Node>();
-      for (const n of layer) {
-        for (const act of [1, 2, 0] as Action[]) {
-          if (act && n.since < pace) continue;
-          let a = n.a, b = n.b;
-          if (act) {
-            const who: Boot = act === 1 ? 0 : 1, to = nextTileOf(lv, [a, b], who);
-            if (who === 0) a = { x: to.x, y: to.y }; else b = { x: to.x, y: to.y };
-            if (shut.has(a.y * lv.w + a.x) || shut.has(b.y * lv.w + b.x)) continue;
-            if (deadly(a, T + t) || deadly(b, T + t)) continue;
-          }
-          if (deadly(a, T + t + 1) || deadly(b, T + t + 1)) continue;
-          const node: Node = { a, b, since: act ? 1 : Math.min(pace, n.since + 1), parent: n, act, presses: n.presses + (act ? 1 : 0) };
-          if (holding && !there(node)) continue;               // holding: never step off
-          if (!holding && there(node)) { found = node; break; }
-          const k = `${a.x},${a.y},${b.x},${b.y},${node.since}`;
-          const old = next.get(k);
-          if (!old || node.presses < old.presses) next.set(k, node);
+    for (const d of lv.doors) if (!goal[d.y * lv.w + d.x]) shut[d.y * lv.w + d.x] = 1;
+    const at = pairId(lv, p.boots);
+    const holding = job.hold && !!(goal[at >> 3] || goal[tileB(lv, at)]);
+    let n = begin(lv, at, p.lastMoveTick < 0 ? pace : Math.min(pace, T - p.lastMoveTick), pace);
+    let lo = 0, aliveLo = 0, aliveHi = 1;
+    let found: { from: number; act: Action } | null = null;
+    for (let t = 0; t < HORIZON && lo < n && !found; t++) {
+      const hi = n, now = dangerAt(lv, T + t), soon = dangerAt(lv, T + t + 1);
+      search: for (let c = lo; c < hi; c++) {
+        const since = nSince[c];
+        for (let k = 0; k < 3; k++) {
+          const act = ORDER[k];
+          if (act && since < pace) continue;
+          const id = act ? moved(lv, tb, nId[c], act === 1 ? 0 : 1) : nId[c];
+          const a = id >> 3, b = tileB(lv, id);
+          if (act && (shut[a] || shut[b] || now[a] || now[b])) continue;
+          if (soon[a] || soon[b]) continue;
+          const there = goal[a] || goal[b];
+          if (holding && !there) continue;                     // holding: never step off
+          if (!holding && there) { found = { from: c, act }; break search; }
+          n = add(n, hi, pace, id, act ? 1 : Math.min(pace, since + 1), c, act, nPresses[c] + (act ? 1 : 0));
         }
-        if (found) break;
       }
-      layer = [...next.values()];
-      if (layer.length) lastAlive = layer;
+      lo = hi;
+      if (n > hi) { aliveLo = hi; aliveHi = n; }
     }
     // not there within the look-ahead: of the safe routes, the one that ends nearest the job
     // (holding: they all end on it, so the one pressing least), and think again on the way
-    let end: Node | null = found;
-    if (!end) {
-      const pool = layer.length ? layer : lastAlive;
-      const dist = (n: Node) => holding ? 0 : Math.min(...job.tiles.map(q => Math.min(cheb(n.a, q), cheb(n.b, q))));
-      end = pool.reduce((m, n) => { const d = dist(n) - dist(m); return d < 0 || (d === 0 && n.presses < m.presses) ? n : m; }, pool[0]);
-    }
-    if (!end || end === root) { this.plan = { tick0: T, acts: [0], states: [root], target: job.id, i: 0 }; this.target = -1; return; }
-    const path: Node[] = [];
-    for (let c: Node | null = end; c && c.parent; c = c.parent) path.push(c);
-    path.reverse();
-    const acts = path.map(n => n.act), states = [root, ...path.slice(0, -1)];
+    let end = 0;
+    if (!found) end = holding ? fewest(aliveLo, aliveHi) : nearest(lv, aliveLo, aliveHi, job.tiles, true);
+    if (!found && end === 0) { this.plan = { tick0: T, acts: [0], states: [at], target: job.id, i: 0 }; this.target = -1; return; }
+    const { acts, states } = found ? route(found.from, found.act) : route(end);
     // following a moving person, or holding: look again soon
     if (!found || job.id === FOLLOW) acts.length = Math.min(acts.length, pace * 3);
     this.plan = { tick0: T, acts, states, target: job.id, i: 0 };

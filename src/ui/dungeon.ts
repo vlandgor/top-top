@@ -5,7 +5,7 @@ import { S } from "../game/session";
 import { gemsIn, roomOf, type WingDef } from "../game/wing";
 import { levelName, t } from "../i18n";
 import { WINGS } from "../levels/wings";
-import { drawSeat, drawWingMap } from "../render/draw";
+import { drawSeat, drawWingMap } from "../render/menu-art";
 import { C, rgba } from "../render/theme";
 import { mySkin } from "../render/skins";
 import { save } from "../storage/save";

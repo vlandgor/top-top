@@ -67,9 +67,6 @@ export const S = {
 
 export type WingNote = { kind: "key"; id: string } | { kind: "gem"; found: number; of: number } | { kind: "locked"; id: string } | { kind: "shut" } | { kind: "room" };
 
-/** a room's number within its mode, 1-based */
-export const levelNo = (def: LevelDef): number => roomsOf(def.mode).findIndex(r => r.id === def.id) + 1;
-
 /** play a solo level: free, once its mode is owned */
 export function enterLevel(def: LevelDef): boolean {
   if (!ownsMode(def.mode)) return false;
@@ -263,7 +260,7 @@ export function nextLevel(def: LevelDef): LevelDef | null {
   return same[same.findIndex(r => r.id === def.id) + 1] || null;
 }
 
-// ---- the Dungeon: a wing of rooms joined by doors (game/wing.ts, docs/dungeon-design.md) ----
+// ---- the Dungeon: a wing of rooms joined by doors (game/wing.ts, docs/design/dungeon.md) ----
 /**
  * Play a wing: where it was left, or from its start. `fresh` starts it over. Nothing costs
  */

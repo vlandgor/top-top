@@ -1,0 +1,35 @@
+/* ---- Friends tab: one list with the action on each row; your code and add-by-code beside it.
+   Like Settings: rows split by hairlines, no boxes, colour marks what matters ---- */
+.tbadge{position:absolute;top:clamp(1px,1vh,5px);left:calc(50% + 5px);min-width:15px;height:15px;padding:0 4px;border-radius:8px;
+  background:var(--danger);color:#060709;font-style:normal;font-size:9.5px;font-weight:900;line-height:15px;text-shadow:none}
+.tbadge[hidden]{display:none}
+.fpill{flex:none;height:32px;padding:0 15px;border-radius:16px;border:1px solid var(--safe);background:none;color:var(--safe);
+  font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.fpill.fill{background:rgba(62,224,122,.12)}
+.fpill.text{border-color:transparent;color:var(--dim);padding:0 8px;font-weight:650}
+.fpill.danger{border-color:color-mix(in srgb,var(--danger) 55%,transparent);color:var(--danger)}
+.fpill:active{transform:scale(.96)}
+.fpill:disabled{opacity:.4;cursor:default;transform:none}
+.fempty{margin:6px 2px 12px;color:var(--dim);font-size:13px;max-width:34ch}
+.fpill.big{height:clamp(34px,11vh,40px);border-radius:20px;font-size:13px}
+
+/* ---- the invite bar: one line at the bottom of the menus ---- */
+.slot.invited i{animation:ibPulse 1.2s ease-in-out infinite}
+@keyframes ibPulse{50%{opacity:.3}}
+
+/* ---- your name: a small panel over the menus ---- */
+#namePanel{position:absolute;inset:0;z-index:46;display:flex;align-items:flex-start;justify-content:center;
+  padding-top:clamp(12px,9vh,48px);background:rgba(4,5,6,.72);backdrop-filter:blur(3px)}
+#namePanel[hidden]{display:none}
+#npBox{width:min(420px,calc(100% - 32px));display:flex;flex-direction:column;gap:8px;text-align:left;
+  padding:clamp(14px,4vh,22px) 22px;border-radius:18px;background:#0d0f12;border:1px solid var(--line);box-shadow:0 18px 60px rgba(0,0,0,.6)}
+#npBox h3{margin:0;font-size:clamp(17px,5.4vh,22px);font-weight:800}
+#npBox p{margin:0 0 4px;color:var(--dim);font-size:12.5px;line-height:1.4}
+#npBox .eyebrow{color:var(--dim);font-size:9.5px}
+#npInput{height:clamp(38px,12vh,46px);box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+  color:var(--txt);font:inherit;font-size:17px;font-weight:700;padding:0 14px;user-select:text;-webkit-user-select:text;outline:none}
+#npInput:focus{border-color:var(--safe)}
+#npInput::placeholder{color:#3d434e}
+#npMsg{min-height:14px;font-size:11px;color:var(--danger)}
+.nprow{display:flex;justify-content:flex-end;gap:10px}
+.nprow .big{min-width:110px}

@@ -88,12 +88,6 @@ export function tn(key: Plural, n: number, vars?: Record<string, string | number
   return fill(form, { n, ...vars });
 }
 
-/** "a, b and c" in the current language */
-export function listOf(xs: string[]): string {
-  try { return new Intl.ListFormat(cur, { type: "conjunction" }).format(xs); }
-  catch { return xs.join(", "); }
-}
-
 /** a whole number the way the language writes it: 1,234 / 1 234 / 1.234 */
 export function num(n: number): string {
   try { return new Intl.NumberFormat(cur, { maximumFractionDigits: 0 }).format(n); }

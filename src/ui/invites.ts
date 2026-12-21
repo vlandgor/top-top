@@ -4,7 +4,7 @@ import { accept, decline, dropAsk, INVITE_MS, onAskJoined, onParty, onPartyEnd, 
 import { F, type Presence } from "../net/friends";
 import { MODES } from "../levels/levels";
 import { WINGS } from "../levels/wings";
-import { drawSeat } from "../render/draw";
+import { drawSeat } from "../render/menu-art";
 import { skinById } from "../render/skins";
 import { ACCENT } from "../render/theme";
 import { $, fitCanvasEl, goMenu, screenOn } from "./menus";

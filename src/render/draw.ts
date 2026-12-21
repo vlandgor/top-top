@@ -2,18 +2,20 @@ import type { Boot, Level, Run, Vec } from "../core/types";
 import { COUNTDOWN_S, M, matchTickF, PLAYER_COLORS } from "../game/match";
 import { RESPAWN_TICKS } from "../game/room";
 import { doorOpen, nextTileOf, objectiveMet } from "../game/rules";
-import { END, gemFound, type WingDef, type WingState } from "../game/wing";
+import { END, gemFound, type WingState } from "../game/wing";
 import { plateDown, plateLeft, type DoorHolder } from "../game/doors";
 import { roomDoorOpen, roomMet, type Room } from "../game/room";
-import { safeAt, sentryAt, sweepAt } from "../game/hazards";
+import { safeAt, sentryAt, sweepAt, sweptAt } from "../game/hazards";
 import { itemLive } from "../game/rules";
 import { isEndless, RETRY_MS, S, tickF, type SwingAnim } from "../game/session";
 import { BONUS_X, E } from "../game/endless";
 import { ctx as mainCtx, view } from "./canvas";
-import { drawBoot, type BootStyle } from "./boot";
+import { stampBoot, type BootStyle } from "./boot";
+import { tint } from "./menu-art";
+import { sprite, steps } from "./sprites";
 import { t } from "../i18n";
 import { mySkin, skinOfPlayer, type Skin } from "./skins";
-import { ACCENT, accentOf, C, DANGER, GOLD, mix, rgba, YOU } from "./theme";
+import { accentOf, C, GOLD, mix, rgba, YOU } from "./theme";
 import { LEVELS } from "../levels/levels";
 import { parseLevel } from "../levels/parse";
 import { ROOMS } from "../levels/rooms";
@@ -35,6 +37,7 @@ const HUD_TOP = 44, BOTTOM = 24;   // room for the HUD chips and the hint line
 
 interface Layout { s: number; ox: number; oy: number }
 let L: Layout = { s: 40, ox: 0, oy: 0 };
+let K = 1;                          // device pixels per CSS pixel on the canvas being drawn
 const heading = [-Math.PI / 2, -Math.PI / 2];   // the way each boot faces, eased toward its next tile
 
 // In the game every level uses the same tile size: the size at which the biggest board of any
@@ -43,6 +46,7 @@ const BIGGEST = LEVELS.reduce((m, d) => ({ w: Math.max(m.w, d.map[0].length), h:
 
 /** square tiles in a box: `fit` is the board whose size decides the tile, `lv` is drawn centred */
 function layoutIn(lv: Level, x: number, y: number, w: number, h: number, max: number, fit: { w: number; h: number } = lv): Layout {
+  K = ctx.getTransform().a;
   const s = Math.floor(Math.min(w / fit.w, h / fit.h, max));
   return { s, ox: Math.round(x + (w - s * lv.w) / 2), oy: Math.round(y + (h - s * lv.h) / 2) };
 }
@@ -52,7 +56,25 @@ const cy = (y: number) => L.oy + (y + 0.5) * L.s;
 function rr(x: number, y: number, w: number, h: number, r: number){
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
 }
-/** the lit inner panel of a tile */
+/** a lit panel with a glow that stays the same: stamped (sprites.ts). `color` may be rgba() */
+function glowPanel(x: number, y: number, color: string, glow: number, inset: number){
+  const s = L.s, i = s * inset, pad = Math.ceil(glow * 1.5 / K) + 1;    // a canvas shadow is in device pixels
+  const sp = sprite(`panel|${color}|${s}|${K}|${glow}|${inset}`, s + 2 * pad, s + 2 * pad, K, c => {
+    c.shadowColor = color; c.shadowBlur = glow; c.fillStyle = color;
+    c.beginPath(); c.roundRect(pad + i, pad + i, s - 2 * i, s - 2 * i, s * 0.1); c.fill();
+  });
+  ctx.drawImage(sp.cv, L.ox + x * s - pad, L.oy + y * s - pad, sp.w, sp.h);
+}
+/** a glowing disc, stamped */
+function glowDisc(x: number, y: number, radius: number, color: string, glow: string, blur: number){
+  const half = Math.ceil(radius + blur * 1.5 / K) + 1;
+  const sp = sprite(`disc|${color}|${glow}|${radius}|${K}|${blur}`, half * 2, half * 2, K, c => {
+    c.shadowColor = glow; c.shadowBlur = blur; c.fillStyle = color;
+    c.beginPath(); c.arc(half, half, radius, 0, Math.PI * 2); c.fill();
+  });
+  ctx.drawImage(sp.cv, x - half, y - half, sp.w, sp.h);
+}
+/** the lit inner panel of a tile. `glow` here is blurred every frame: only for one that animates */
 function panel(x: number, y: number, color: string, glow = 0, inset = 0.17){
   const s = L.s, i = s * inset;
   if (glow) { ctx.shadowColor = color; ctx.shadowBlur = glow; }
@@ -152,41 +174,49 @@ export function drawDemo(c: CanvasRenderingContext2D, w: number, h: number, r: R
 }
 
 // ---- floor -------------------------------------------------------------------------------
+// Two stamps for the whole floor: the tiles, and the light every tile flashes with on the beat.
 function drawFloor(lv: Level, frac: number, accent: string){
-  const s = L.s, pulse = Math.exp(-frac * 5);        // every tile flashes a little on the beat
-  for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
-    rr(L.ox + x * s + 1.5, L.oy + y * s + 1.5, s - 3, s - 3, s * 0.14);
-    ctx.fillStyle = C.tile; ctx.fill();
-    ctx.lineWidth = 1; ctx.strokeStyle = C.tileEdge; ctx.stroke();
-    const checker = (x + y) % 2 ? 0.045 : 0.07;
-    panel(x, y, rgba(accent, checker + 0.05 * pulse));
-  }
+  const s = L.s, i = s * 0.17, id = `${lv.w}x${lv.h}|${s}|${K}|${accent}`;
+  const each = (c: CanvasRenderingContext2D, f: (px: number, py: number, odd: number) => void) => {
+    for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) { c.beginPath(); f(x * s, y * s, (x + y) % 2); }
+  };
+  const tiles = sprite("floor|" + id, s * lv.w, s * lv.h, K, c => each(c, (px, py, odd) => {
+    c.roundRect(px + 1.5, py + 1.5, s - 3, s - 3, s * 0.14);
+    c.fillStyle = C.tile; c.fill();
+    c.lineWidth = 1; c.strokeStyle = C.tileEdge; c.stroke();
+    c.beginPath(); c.roundRect(px + i, py + i, s - 2 * i, s - 2 * i, s * 0.1);
+    c.fillStyle = rgba(accent, odd ? 0.045 : 0.07); c.fill();
+  }));
+  const light = sprite("light|" + id, s * lv.w, s * lv.h, K, c => each(c, (px, py) => {
+    c.roundRect(px + i, py + i, s - 2 * i, s - 2 * i, s * 0.1); c.fillStyle = accent; c.fill();
+  }));
+  ctx.drawImage(tiles.cv, L.ox, L.oy, tiles.w, tiles.h);
+  const a = ctx.globalAlpha;
+  ctx.globalAlpha = a * 0.05 * Math.exp(-frac * 5);
+  ctx.drawImage(light.cv, L.ox, L.oy, light.w, light.h);
+  ctx.globalAlpha = a;
 }
 
 // ---- hazards -----------------------------------------------------------------------------
 function drawSweeps(lv: Level, beatF: number){
   if (!lv.sweeps.length && !lv.safes.length) return;
+  const beat = Math.floor(beatF), swept = sweptAt(lv, beat);
   for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
     // a safe zone: green while it holds, blinking in its last beat; nothing red shows through
     if (lv.safes.length) {
-      const z = safeAt(lv, x, y, Math.floor(beatF)), soft = safeAt(lv, x, y, beatF);
+      const z = safeAt(lv, x, y, beat), soft = safeAt(lv, x, y, beatF);
       if (z.safe) {
         const blink = soft.left < 1 ? 0.45 + 0.55 * Math.abs(Math.sin(F.now * 12)) : 1;
-        panel(x, y, rgba(C.safe, 0.55 * blink), L.s * 0.35, 0.1);
+        glowPanel(x, y, rgba(C.safe, 0.55 * steps(blink)), L.s * 0.35, 0.1);
         outline(x, y, rgba(C.safe, 0.9 * blink), 2, 0.06);
         continue;
       }
       if (soft.soon > 0) outline(x, y, rgba(C.safe, 0.2 + 0.5 * soft.soon), 1.5, 0.06, [L.s * 0.1, L.s * 0.07]);
     }
-    let warn = 0, lethal = false;
-    for (const sw of lv.sweeps) {
-      // logic is per whole beat; drawing uses the whole beat too, so what you see is what kills
-      const st = sweepAt(sw, x, y, Math.floor(beatF), lv.w, lv.h);
-      const soft = sweepAt(sw, x, y, beatF, lv.w, lv.h);
-      if (st.lethal) lethal = true;
-      warn = Math.max(warn, soft.warn);
-    }
-    if (lethal) { panel(x, y, C.danger, L.s * 0.5, 0.08); continue; }
+    // logic is per whole beat; drawing uses the whole beat too, so what you see is what kills
+    if (swept[y * lv.w + x]) { glowPanel(x, y, C.danger, L.s * 0.5, 0.08); continue; }
+    let warn = 0;
+    for (const sw of lv.sweeps) warn = Math.max(warn, sweepAt(sw, x, y, beatF, lv.w, lv.h).warn);
     if (warn > 0) {
       const flick = warn > 0.66 ? 0.5 + 0.5 * Math.sin(F.now * 40) : 1;
       panel(x, y, rgba(C.danger, (0.1 + 0.4 * warn) * flick), 0, 0.17);
@@ -205,11 +235,11 @@ function drawSentries(lv: Level, beat: number, frac: number){
     // a long sentry's tail: the tiles it was on, as deadly as its head, dimmer toward the end
     for (let j = sn.len - 1; j >= 1; j--) {
       const p = sentryAt(sn, beat - j);
-      panel(p.x, p.y, rgba(C.danger, 0.95 - 0.35 * j / sn.len), L.s * 0.3, 0.1);
+      glowPanel(p.x, p.y, rgba(C.danger, 0.95 - 0.35 * j / sn.len), L.s * 0.3, 0.1);
     }
     const k = ease(frac / 0.18);                     // a quick slide in at the start of each beat
     const x = prev.x + (now.x - prev.x) * k, y = prev.y + (now.y - prev.y) * k;
-    panel(x, y, C.danger, L.s * 0.6, 0.08);
+    glowPanel(x, y, C.danger, L.s * 0.6, 0.08);
     panel(x, y, "#ffd3d8", 0, 0.36);
   }
 }
@@ -221,7 +251,7 @@ function drawGoal(g: Vec, accent: string){
     const k = ((t * 0.8 + i / 3) % 1);
     outline(g.x, g.y, rgba(accent, 0.9 * (1 - k)), 2, 0.42 - 0.34 * k);
   }
-  panel(g.x, g.y, rgba(accent, 0.85), L.s * 0.5, 0.34);
+  glowPanel(g.x, g.y, rgba(accent, 0.85), L.s * 0.5, 0.34);
 }
 
 function drawItems(r: Board, beat: number, accent: string){
@@ -239,10 +269,9 @@ function drawItems(r: Board, beat: number, accent: string){
     if (!itemLive(it, beat)) return;
     if (it.order) {                                  // sequence: numbered, the next one is lit
       const next = it.order === r.nextOrder;
-      ctx.shadowColor = accent; ctx.shadowBlur = next ? s * 0.5 : 0;
+      if (next) glowDisc(x, y, s * 0.25, accent, accent, s * 0.5);
       ctx.beginPath(); ctx.arc(x, y, s * 0.25, 0, Math.PI * 2);
-      ctx.fillStyle = next ? accent : rgba(accent, 0.22); ctx.fill();
-      ctx.shadowBlur = 0;
+      if (!next) { ctx.fillStyle = rgba(accent, 0.22); ctx.fill(); }
       ctx.lineWidth = 2; ctx.strokeStyle = accent; ctx.stroke();
       ctx.fillStyle = next ? mix(accent, "#000000", 0.85) : mix(accent, "#ffffff", 0.85);
       ctx.font = `800 ${Math.round(s * 0.3)}px ui-sans-serif,system-ui,sans-serif`;
@@ -253,11 +282,8 @@ function drawItems(r: Board, beat: number, accent: string){
     // a glowing orb; in Waves it blinks when the next wave is about to wash it away
     const leaving = it.until !== Infinity && it.until - beat <= 2;
     const a = leaving ? 0.45 + 0.55 * Math.abs(Math.sin(F.now * 9)) : 1;
-    const bob = 1 + 0.08 * Math.sin(F.now * 5 + i);
-    ctx.shadowColor = accent; ctx.shadowBlur = s * 0.45;
-    ctx.beginPath(); ctx.arc(x, y, s * 0.15 * bob, 0, Math.PI * 2);
-    ctx.fillStyle = rgba(accent, a); ctx.fill();
-    ctx.shadowBlur = 0;
+    const bob = 1 + 0.08 * (steps(0.5 + 0.5 * Math.sin(F.now * 5 + i)) * 2 - 1);
+    glowDisc(x, y, s * 0.15 * bob, rgba(accent, steps(a)), accent, s * 0.45);
     ctx.beginPath(); ctx.arc(x, y, s * 0.06, 0, Math.PI * 2);
     ctx.fillStyle = rgba("#ffffff", 0.85 * a); ctx.fill();
   });
@@ -336,7 +362,7 @@ function drawPair(lv: Level, boots: [Vec, Vec], anim: SwingAnim | null, head: nu
     const face = F.live ? head[who] : want;
     const st = style(who, who === lift);
     const scale = 1 + (who === lift ? 0.18 * liftK : 0);
-    drawBoot(ctx, pos[who].x, pos[who].y, face + Math.PI / 2, who === 0, s * 0.7 * scale, st);
+    stampBoot(ctx, pos[who].x, pos[who].y, face + Math.PI / 2, who === 0, s * 0.7, st, scale);
   }
 }
 
@@ -384,7 +410,7 @@ function drawRoomThings(r: DoorHolder, isOpen: (i: number) => boolean, met: bool
     const locked = !!d.lock && !r.keys.includes(d.lock);
     const plateUp = !!d.plate && !plateDown(r, lv.plates.findIndex(p => p.id === d.plate), team);
     if (isOpen(i)) {
-      panel(d.x, d.y, rgba(C.safe, 0.22 + 0.14 * pulse), s * 0.45, 0.08);
+      glowPanel(d.x, d.y, rgba(C.safe, 0.22 + 0.14 * steps(pulse)), s * 0.45, 0.08);
       outline(d.x, d.y, rgba(C.safe, 0.95), 2, 0.05);
       const end = d.to === END;
       for (let k = 0; k < (end ? 2 : 1); k++) chevron(x, y, ang, s * 0.2, (k - (end ? 0.5 : 0)) * s * 0.18 + ((t * 2) % 1) * s * 0.06, "#ffffff");
@@ -452,10 +478,6 @@ function keyGlyph(x: number, y: number, size: number, color: string){
 // start tiles fill in its colour until it's back.
 const roomHeads: number[][] = [];
 const DEAD_STYLE: BootStyle = { body: "#ff8a95", edge: C.danger, detail: "#7a1520", glow: C.danger, glowSize: 20 };
-/** a pair of boots in a player's colour: a pale body, the colour on the edge and the glow */
-function tint(color: string): BootStyle {
-  return { body: mix(color, "#ffffff", 0.8), edge: color, detail: mix(color, "#000000", 0.5), glow: color, glowSize: 0 };
-}
 function playerStyle(color: string, lifted: boolean, skin: Skin): BootStyle {
   return { ...tint(color), glowSize: L.s * (lifted ? 0.6 : 0.3), skin };
 }
@@ -555,160 +577,8 @@ export function drawLobbyFloor(c: CanvasRenderingContext2D, w: number, h: number
       panel(p.x, p.y, rgba(col, 0.14));
       // each boot lifts in turn, two steps a second, the pairs a little out of step
       const lift = Math.max(0, Math.sin((t * 2 + k * 0.5 + i * 0.25) * Math.PI));
-      drawBoot(ctx, cx(p.x), cy(p.y), 0, k === 0, L.s * 0.7 * (1 + 0.1 * lift), playerStyle(col, lift > 0.6, skinOfPlayer(i, you)));
+      stampBoot(ctx, cx(p.x), cy(p.y), 0, k === 0, L.s * 0.7, playerStyle(col, lift > 0.6, skinOfPlayer(i, you)), 1 + 0.1 * lift);
     });
   });
   ctx = mainCtx;
-}
-
-// ---- the customize screen -----------------------------------------------------------------
-/** your boots, in your colour, before a skin is put on */
-const YOU_STYLE: BootStyle = { body: mix(YOU, "#ffffff", 0.8), edge: YOU, detail: mix(YOU, "#000000", 0.5), glow: YOU, glowSize: 0 };
-
-/** a skin's tile: the pair standing side by side, toes up */
-export function drawSkinThumb(c: CanvasRenderingContext2D, w: number, h: number, skin: Skin, sel: boolean){
-  c.clearRect(0, 0, w, h);
-  const len = Math.min(h * 0.92, w * 0.44);
-  for (const k of [0, 1]) {
-    drawBoot(c, w / 2 + (k ? 1 : -1) * len * 0.36, h / 2, 0, k === 0, len, { ...YOU_STYLE, glowSize: sel ? len * 0.3 : len * 0.12, skin });
-  }
-}
-
-/**
- * The big preview of a skin: the pair walking on a strip of lit tiles, the way the logo does,
- * sized to the canvas. `t` is seconds.
- */
-export function drawSkinStage(c: CanvasRenderingContext2D, w: number, h: number, t: number, skin: Skin){
-  c.clearRect(0, 0, w, h);
-  // the swinging boot reaches 45° above and below the row of tiles: leave room for it
-  const s = Math.min(w / 3.4, h / 2.6), ox = w / 2 - s * 1.5, oy = h / 2 - s * 0.5;
-  const pulse = Math.exp(-((t * 2) % 1) * 5);
-  for (let i = 0; i < 3; i++) {
-    c.beginPath(); c.roundRect(ox + i * s + 2, oy + 2, s - 4, s - 4, s * 0.15);
-    c.fillStyle = C.tile; c.fill(); c.strokeStyle = C.tileEdge; c.lineWidth = 1; c.stroke();
-    c.beginPath(); c.roundRect(ox + i * s + s * 0.18, oy + s * 0.18, s * 0.64, s * 0.64, s * 0.1);
-    c.fillStyle = rgba(YOU, i === 1 ? 0.12 + 0.2 * pulse : 0.07 + 0.05 * pulse); c.fill();
-  }
-  const px = ox + s * 1.5, py = oy + s * 0.5, len = s * 0.75;
-  const sw = Math.sin(t * 2.4) * Math.PI / 4;
-  drawBoot(c, px, py, 0, true, len, { ...YOU_STYLE, glowSize: s * 0.15, skin });
-  drawBoot(c, px + Math.cos(sw) * s, py + Math.sin(sw) * s, sw, false, len, { ...YOU_STYLE, glowSize: s * 0.3, skin });
-}
-
-// ---- the main menu's Play tab: the Dungeon ---------------------------------------------------
-/**
- * The open middle of the Play tab features the Dungeon: a map of the wing. Rooms you've been in
- * are lit, in their mode's colour (a path room in white); the rooms next to them wait as dashed
- * "?"; the rest stay dark, to be found. Paths behind a missing key are gold and dashed, the boss
- * room has a red crown (red = danger), gems you found glow white, and your boots step in the
- * room you're in. The map is fitted to what it shows, so it grows as you explore; a wing cleared
- * shows whole. `t` is seconds.
- */
-export function drawWingMap(c: CanvasRenderingContext2D, w: number, h: number, t: number, skin: Skin,
-  wing: WingDef, st: WingState | null, cleared: { gems: string[] } | null){
-  c.clearRect(0, 0, w, h);
-  const here = st?.room ?? wing.start;
-  const seen = new Set(st?.seen ?? [wing.start]);
-  const found = new Set([...(st?.gems ?? []), ...(cleared?.gems ?? [])]);
-  const keys = st?.keys ?? [];
-  const links = (id: string) => (wing.rooms.find(r => r.id === id)?.doors ?? []).filter(d => d.to !== END);
-  // what the map shows: every room once cleared; otherwise those seen, and the next ones as "?"
-  const known = new Set(cleared ? wing.rooms.map(r => r.id) : seen);
-  if (!cleared) for (const id of seen) for (const d of links(id)) known.add(d.to);
-  // fit the rooms the map shows into the space, cells square: the map grows as you explore
-  const pos = wing.layout, shown = [...known].filter(id => pos[id]);
-  const xs = shown.map(id => pos[id][0]), ys = shown.map(id => pos[id][1]);
-  const x0 = Math.min(...xs), y0 = Math.min(...ys), cols = Math.max(...xs) - x0 + 1, rows = Math.max(...ys) - y0 + 1;
-  const cell = Math.min((w - 16) / cols, (h - 12) / rows, 74), box = cell * 0.64;
-  const ox = (w - cols * cell) / 2, oy = (h - rows * cell) / 2;
-  const at = (id: string) => ({ x: ox + (pos[id][0] - x0 + 0.5) * cell, y: oy + (pos[id][1] - y0 + 0.5) * cell });
-  // a soft pool of light in your colour under the room you're in, fading out well inside the canvas
-  const me = at(here), r0 = Math.min(cell * 1.1, me.x, me.y, w - me.x, h - me.y);
-  const pool = c.createRadialGradient(me.x, me.y, 0, me.x, me.y, r0);
-  pool.addColorStop(0, rgba(YOU, 0.16)); pool.addColorStop(1, rgba(YOU, 0));
-  c.fillStyle = pool; c.beginPath(); c.arc(me.x, me.y, r0, 0, Math.PI * 2); c.fill();
-
-  // the paths between rooms, each once
-  const drawn = new Set<string>();
-  for (const r of wing.rooms) for (const d of links(r.id)) {
-    const pair = [r.id, d.to].sort().join("|");
-    if (drawn.has(pair) || !known.has(r.id) || !known.has(d.to) || !pos[r.id] || !pos[d.to]) continue;
-    drawn.add(pair);
-    const back = links(d.to).find(b => b.to === r.id);
-    const lock = d.lock || back?.lock || "";
-    const a = at(r.id), b = at(d.to), walked = seen.has(r.id) && seen.has(d.to);
-    c.save();
-    c.lineWidth = Math.max(2, cell * 0.05); c.lineCap = "round";
-    if (lock && !keys.includes(lock) && !cleared) { c.strokeStyle = rgba(GOLD, 0.8); c.setLineDash([cell * 0.07, cell * 0.07]); }
-    else c.strokeStyle = walked ? rgba("#ffffff", 0.32) : rgba("#ffffff", 0.12);
-    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-    c.restore();
-    if (lock && !keys.includes(lock) && !cleared) lockGlyphOn(c, (a.x + b.x) / 2, (a.y + b.y) / 2, cell * 0.2, GOLD);
-  }
-
-  // the rooms
-  for (const r of wing.rooms) {
-    if (!known.has(r.id) || !pos[r.id]) continue;
-    const { x, y } = at(r.id), lit = seen.has(r.id) || !!cleared;
-    const tint = r.kind === "path" || r.kind === "secret" ? "#ffffff" : ACCENT[r.mode];
-    c.save();
-    c.beginPath(); c.roundRect(x - box / 2, y - box / 2, box, box, box * 0.2);
-    if (lit) {
-      if (r.id === here && !cleared) { c.shadowColor = YOU; c.shadowBlur = cell * (0.25 + 0.1 * Math.sin(t * 3)); }
-      c.fillStyle = rgba(tint, r.id === here ? 0.2 : 0.12); c.fill(); c.shadowBlur = 0;
-      c.lineWidth = 1.5; c.strokeStyle = rgba(r.kind === "boss" ? DANGER : tint, r.kind === "path" ? 0.45 : 0.85); c.stroke();
-    } else {
-      c.fillStyle = rgba("#ffffff", 0.02); c.fill();
-      c.setLineDash([box * 0.1, box * 0.08]); c.lineWidth = 1.2; c.strokeStyle = rgba("#ffffff", 0.25); c.stroke(); c.setLineDash([]);
-      c.fillStyle = rgba("#ffffff", 0.35); c.font = `700 ${Math.round(box * 0.36)}px ui-sans-serif,system-ui`;
-      c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("?", x, y + 1);
-    }
-    c.restore();
-    // the boss: a red crown on top of its room
-    if (r.kind === "boss") crown(c, x, y - box / 2, box * 0.36, lit ? DANGER : rgba(DANGER, 0.5));
-    // gems: white once found, an outline in a room you've seen
-    (r.gems ?? []).forEach((_, i) => {
-      const got = found.has(`${r.id}/${i}`);
-      if (!got && !lit) return;
-      const gx = x + box / 2 - box * 0.16 - i * box * 0.22, gy = y - box / 2 + box * 0.17, z = box * 0.09;
-      c.save(); c.beginPath(); c.moveTo(gx, gy - z * 1.3); c.lineTo(gx + z, gy); c.lineTo(gx, gy + z * 1.3); c.lineTo(gx - z, gy); c.closePath();
-      if (got) { c.shadowColor = "#ffffff"; c.shadowBlur = box * 0.2; c.fillStyle = "#ffffff"; c.fill(); }
-      else { c.lineWidth = 1; c.strokeStyle = rgba("#ffffff", 0.45); c.stroke(); }
-      c.restore();
-    });
-  }
-
-  // your boots, stepping in the room you're in
-  if (!cleared || st) {
-    const len = box * 0.42;
-    for (const k of [0, 1]) {
-      const lift = Math.max(0, Math.sin((t * 2 + k * 0.5) * Math.PI));
-      drawBoot(c, me.x + (k - 0.5) * len * 0.62, me.y + len * 0.05 - lift * len * 0.06, 0, k === 0, len * (1 + 0.05 * lift),
-        { ...YOU_STYLE, glowSize: len * (0.2 + 0.2 * lift), skin });
-    }
-  }
-}
-function crown(c: CanvasRenderingContext2D, x: number, y: number, size: number, color: string){
-  c.save(); c.fillStyle = color; c.shadowColor = color; c.shadowBlur = size * 0.5;
-  c.beginPath(); c.moveTo(x - size / 2, y + size * 0.22); c.lineTo(x - size / 2, y - size * 0.2); c.lineTo(x - size / 4, y + size * 0.02);
-  c.lineTo(x, y - size * 0.32); c.lineTo(x + size / 4, y + size * 0.02); c.lineTo(x + size / 2, y - size * 0.2); c.lineTo(x + size / 2, y + size * 0.22); c.closePath(); c.fill();
-  c.restore();
-}
-function lockGlyphOn(c: CanvasRenderingContext2D, x: number, y: number, size: number, color: string){
-  c.save(); c.fillStyle = "#05070a"; c.beginPath(); c.arc(x, y, size * 0.75, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = color; c.fillStyle = color; c.lineWidth = Math.max(1.5, size * 0.14);
-  c.beginPath(); c.arc(x, y - size * 0.1, size * 0.28, Math.PI, 0); c.stroke();
-  c.beginPath(); c.roundRect(x - size * 0.4, y - size * 0.1, size * 0.8, size * 0.56, size * 0.1); c.fill();
-  c.restore();
-}
-
-/** a seat on the Play tab's team card: the pair in the seat's colour, stepping a little */
-export function drawSeat(c: CanvasRenderingContext2D, w: number, h: number, color: string, player: number, t: number, you: Skin = mySkin()){
-  c.clearRect(0, 0, w, h);
-  const len = Math.min(h * 0.62, w * 0.4), skin = skinOfPlayer(player, you);
-  for (const k of [0, 1]) {
-    const lift = Math.max(0, Math.sin((t * 2 + k * 0.5 + player * 0.25) * Math.PI));
-    drawBoot(c, w / 2 + (k ? 1 : -1) * len * 0.3, h / 2, 0, k === 0, len,
-      { ...tint(color), glowSize: len * (0.2 + 0.25 * lift), skin });
-  }
 }

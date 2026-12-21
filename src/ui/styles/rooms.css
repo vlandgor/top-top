@@ -1,0 +1,63 @@
+/* ---- Rooms (ui/rooms.ts): the single rooms, 10 per mode. The modes, then a mode's rooms, on
+   the left; your group and the main button on the right, as on the Dungeon screen ---- */
+#pRoomsPane{display:none;flex-direction:row;gap:clamp(6px,1.4vw,10px);padding-bottom:clamp(4px,2vh,12px)}
+#pRoomsPane.on{display:flex}
+.rlist .phead .eyebrow{color:var(--dim)}
+.rbody{flex:1;min-height:0;display:flex;gap:clamp(6px,1.4vw,10px)}
+.rbody[hidden]{display:none}
+#rRooms{flex-direction:column;gap:clamp(5px,1.6vh,8px)}
+/* the modes: a list, and the chosen one */
+.rmlist{flex:0 0 44%;min-width:0;display:flex;flex-direction:column;gap:clamp(3px,1.2vh,5px)}
+.rmode{flex:1;min-height:0;display:flex;align-items:center;gap:clamp(6px,1.2vw,9px);padding:0 clamp(7px,1.4vw,11px);border-radius:11px;
+  border:1.5px solid var(--line);background:linear-gradient(160deg,rgba(255,255,255,.025),transparent 60%);color:var(--txt);font:inherit;text-align:left;cursor:pointer;overflow:hidden}
+.rmode>i{width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);flex:none}
+.rmode .rt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rmode .rt b{font-size:clamp(11px,3.6vh,13.5px);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rmode .rt small{font-size:9.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rmode .rp{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+.rmode .rp .rbar{width:38px;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.rmode .rp .rbar i{display:block;height:100%;background:var(--c)}
+.rmode .rlock{color:var(--gold);font-size:10px;font-weight:700;display:flex;align-items:center;gap:4px}
+.rmode.sel{border-color:var(--c);background:linear-gradient(90deg,color-mix(in srgb,var(--c) 14%,transparent),transparent 70%);box-shadow:0 0 14px color-mix(in srgb,var(--c) 18%,transparent)}
+.rmode.sel .rt b{color:var(--c)}
+.rdet{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:clamp(2px,.8vh,4px);border-radius:12px;border:1.5px solid var(--line);
+  padding:clamp(7px,2.2vh,11px) clamp(9px,1.6vw,12px);background:linear-gradient(160deg,rgba(255,255,255,.03),transparent 60%);overflow:hidden}
+.rdet .eyebrow{font-size:8.5px;color:var(--c)}
+.rdet b{font-size:clamp(14px,4.8vh,19px);font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.rdet small{font-size:10.5px;color:var(--dim);line-height:1.35}
+.rdet canvas{flex:1;min-height:0;width:100%}
+.rtags{display:flex;gap:4px;flex-wrap:wrap;flex:none}
+.rtags span{font-size:9px;color:var(--dim);border:1px solid var(--line);border-radius:9px;padding:2px 7px;white-space:nowrap}
+/* a mode's rooms: 10 tiles, the chosen one under them */
+.rgrid{flex:none;display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(4px,1.2vh,6px)}
+.rtile{position:relative;height:clamp(38px,13.4vh,52px);border-radius:11px;border:1.5px solid var(--line);background:linear-gradient(160deg,rgba(255,255,255,.03),transparent 60%);
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 clamp(6px,1.2vw,9px);gap:1px;overflow:hidden;color:var(--txt);font:inherit;cursor:pointer;min-width:0}
+.rtile .n{font-size:clamp(14px,4.8vh,19px);font-weight:850;line-height:1}
+.rtile small{font-size:8.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rtile .ck{position:absolute;top:clamp(4px,1.6vh,7px);right:clamp(5px,1vw,8px);width:14px;height:14px;border-radius:50%;background:var(--safe);color:var(--safe-ink);font-size:9px;font-weight:900;display:flex;align-items:center;justify-content:center}
+.rtile.done{border-color:color-mix(in srgb,var(--safe) 35%,var(--line))}
+.rtile.done small{color:#9fb0a6}
+.rtile.lk{border-style:dashed;border-color:#232933;cursor:default}
+.rtile.lk .n{color:#3a414c}
+.rtile .lki{position:absolute;top:clamp(5px,1.8vh,8px);right:clamp(6px,1.1vw,9px);color:#3a414c;display:flex}
+.rtile.boss{border-color:color-mix(in srgb,var(--danger) 30%,#232933)}
+.rtile .crown{position:absolute;top:clamp(4px,1.6vh,6px);right:clamp(5px,1vw,8px);font-size:7.5px;letter-spacing:.18em;color:var(--danger);font-weight:800}
+.rtile.sel{border-color:var(--c);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 18%,transparent),transparent 70%);box-shadow:0 0 14px color-mix(in srgb,var(--c) 22%,transparent)}
+.rtile.sel .n{color:var(--c)}
+.rtile .pick{position:absolute;top:clamp(4px,1.6vh,7px);right:clamp(5px,1vw,7px);font-size:7.5px;font-weight:800;letter-spacing:.12em;color:#04121f;background:var(--p);border-radius:5px;padding:1px 4px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow{flex-direction:row;gap:10px}
+.rtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:clamp(2px,.8vh,3px);overflow:hidden}
+.rrow canvas{flex:0 0 40%;min-width:0;height:100%}
+.rpay{margin-top:auto;display:flex;align-items:center;gap:6px;color:#c9d1dc !important}
+.rpay .coin{flex:none}
+/* the group: seats you can tap (the leader removes a friend), and one action under them */
+.gseats .dseat{background:none;border:0;padding:0;color:var(--txt);font:inherit;cursor:pointer}
+.rgact{background:none;border:0;padding:0;text-align:left;font:inherit;font-size:9.5px;color:var(--dim);cursor:pointer}
+.rgact:hover{color:var(--txt)}
+/* short screens: the detail's line about the mode, and the room's pay, give way first */
+@media (max-height:360px){ #rmAbout{display:none} .rtile small{display:none} }
+/* the chosen room's words scroll when a short screen can't hold them; on a narrow screen the
+   modes list takes the whole panel (the chosen mode's card would leave it no room) */
+.rtx{overflow-y:auto;overscroll-behavior:contain}
+#rmInfo{overflow-y:auto;overscroll-behavior:contain}
+@media (max-width:700px){ #rmInfo{display:none} .rmlist{flex:1} }

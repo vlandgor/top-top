@@ -1,0 +1,26 @@
+/* ---- small screens and long languages: nothing is cut off (see also ui/fit.ts) ---------------
+   The level, mode and lobby panels scroll when their content outgrows a short screen, with
+   their main button pinned in view at the bottom; stat labels wrap instead of being cut; the
+   solo modes on the Play tab scroll sideways rather than shortening names ---- */
+/* what scrolls under a pinned button fades out above it */
+/* short screens: the level and mode panels tighten up before anything has to scroll */
+@media (max-height:400px){
+  .chips span{font-size:9.5px;padding:1px 7px}
+  .prize{font-size:12px;margin-top:2px}
+}
+/* narrow: the mode's preview gives its room to the text */
+/* the modes list: a locked mode is a gold lock, and the name never pushes the count out */
+/* the main menu's top line: the subtitle gives way first (shown whole or not at all) */
+.msub{min-width:0;overflow:hidden}
+.mtop>*:not(.msub):not(.grow){flex-shrink:0}
+/* the tab rail's labels shrink to fit their box (ui/fit.ts) */
+.rail .tab>span{display:block;max-width:100%;overflow:hidden;white-space:nowrap}
+/* the HUD: the level's name before the mode line, which gives way first */
+#hName{flex:0 1 auto;min-width:0}
+#hMode{min-width:0;overflow:hidden}
+/* rows whose explanation is longer than the row wraps it */
+.stx small{white-space:normal;overflow:visible}
+/* How to play: on a short screen the lesson column scrolls */
+.hwleft{overflow-y:auto;overscroll-behavior:contain}
+/* pill buttons with a long label grow instead of cutting it */
+.fpill.big{height:auto;min-height:32px;padding-top:6px;padding-bottom:6px;line-height:1.2}

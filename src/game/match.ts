@@ -2,7 +2,7 @@ import type { Boot, LevelDef, Level } from "../core/types";
 import { sfx } from "../audio/audio";
 import { clearedWing } from "./unlocks";
 import { parseLevel } from "../levels/parse";
-import { forPlayers, roomsOf } from "../levels/rooms";
+import { forPlayers } from "../levels/rooms";
 import { save, writeSave } from "../storage/save";
 import { Bot, SKILLS, type SkillId } from "./bot";
 import { advanceRoom, canPressPair, newRoom, pressPair, type Room } from "./room";
@@ -107,9 +107,6 @@ export const M = {
   countS: COUNTDOWN_S,
   onWingNote: null as null | ((note: WingNote) => void),
 };
-
-/** a room's number within its mode, 1-based */
-export const roomNo = (def: LevelDef): number => roomsOf(def.mode).indexOf(def) + 1;
 
 export function startMatch(def: LevelDef, slots: Slot[]){
   M.net = null; M.host = true; M.wing = null;
@@ -383,7 +380,7 @@ function recordWin(){
   if (!save.roomBest[k] || t < save.roomBest[k]) { save.roomBest[k] = t; writeSave(); }
 }
 
-// ---- the Dungeon with a team (game/wing.ts, docs/dungeon-design.md) ---------------------------
+// ---- the Dungeon with a team (game/wing.ts, docs/design/dungeon.md) ---------------------------
 // The same wing as solo, with 2-4 pairs. The first pair through an open door takes the team to
 // the next room; a wipe (the room's lives gone) starts the room over from its door, after a
 // short count in. The wing is saved at every door, shared with solo play. On this phone only for

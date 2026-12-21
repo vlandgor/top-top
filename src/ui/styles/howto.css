@@ -1,0 +1,54 @@
+/* ---- How to play: the lessons on the left, the lesson board on the right between its two
+   buttons, like a level. Same style as the main menu: no boxes ---- */
+#sHow{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:clamp(4px,2vh,10px);text-align:left;overflow:hidden;
+  --dimmer:#5f6671}
+.hwtop{flex:none;display:flex;align-items:center;gap:10px;height:clamp(28px,9vh,36px);padding-left:clamp(8px,1.6vw,14px)}
+#sHow .hwtop h2{font-size:16px;font-weight:800}
+.hwtop .grow{flex:1}
+.hwbody{flex:1;min-height:0;display:grid;grid-template-columns:36% 1fr;gap:clamp(12px,2.6vw,22px);padding-left:clamp(8px,1.6vw,14px)}
+.hwleft{display:flex;flex-direction:column;min-height:0}
+#hwSteps{flex:none;display:flex;flex-direction:column}
+.hwstep{display:flex;align-items:center;gap:10px;height:clamp(24px,8.4vh,30px);background:none;border:0;padding:0;color:var(--dimmer);
+  font:inherit;font-size:13px;font-weight:650;cursor:pointer;text-align:left}
+.hwstep span{width:18px;height:18px;flex:none;border-radius:50%;border:1.5px solid #2b313c;display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:800}
+.hwstep.done{color:#9fa6b2}
+.hwstep.done span{border-color:var(--safe);background:var(--safe);color:var(--safe-ink)}
+.hwstep.now{color:var(--safe);text-shadow:0 0 12px rgba(62,224,122,.45)}
+.hwstep.now span{border-color:var(--safe);box-shadow:0 0 8px rgba(62,224,122,.5)}
+.hwstep.now.done span{color:var(--safe-ink)}
+.hwlesson{margin-top:auto;display:flex;flex-direction:column}
+#hwTag{font-size:9.5px;color:var(--safe)}
+#hwTitle{font-size:clamp(17px,6vh,22px);font-weight:850;line-height:1.15;margin-top:3px}
+#hwText{margin:4px 0 0;color:#aab1bc;font-size:12.5px;line-height:1.4}
+.hwrow{display:flex;align-items:center;gap:10px;margin-top:clamp(6px,3vh,12px)}
+#hwTask{display:inline-flex;align-items:center;line-height:1.25;font-size:11.5px;font-weight:700;color:var(--safe);
+  border:1px solid color-mix(in srgb,var(--safe) 40%,transparent);border-radius:999px;padding:5px 11px;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#hwTask.ok{border-color:transparent;padding-left:0}
+.hwskip{margin-left:auto;background:none;border:0;padding:4px;color:var(--dim);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+#hwNext{margin-left:auto;padding:9px 22px;font-size:14px;border-radius:12px;box-shadow:0 0 24px rgba(62,224,122,.3)}
+/* the lesson board, between its two buttons: tap the left or right half to press that boot */
+.hwstage{position:relative;display:flex;align-items:stretch;min-height:0;touch-action:none;cursor:pointer;
+  margin-right:calc(-1 * var(--inR));padding-right:var(--inR)}
+/* a zero base width: a canvas would otherwise grow from its own pixel size every frame */
+#hwCv{flex:1 1 0;width:0;min-width:0;height:100%}
+.hwpad{position:relative;flex:none;width:clamp(30px,6vw,48px);display:flex;align-items:center;justify-content:center;
+  font-size:20px;font-weight:850;color:var(--txt);opacity:.9}
+.hwpad::before{content:"";position:absolute;top:12%;bottom:12%;width:2px;border-radius:2px;opacity:.55;
+  background:linear-gradient(transparent,var(--safe) 25%,var(--safe) 75%,transparent);box-shadow:0 0 10px var(--safe)}
+.hwpad.l::before{left:2px}
+.hwpad.r::before{right:2px}
+
+
+/* settings: a note over a list, and a list to pick one from (Language) */
+.send.code{color:var(--accent);font-weight:800;letter-spacing:.18em;font-size:14px}
+.snote{margin:0 0 4px;color:var(--dim);font-size:12.5px}
+.srow.pick .send{color:var(--accent);min-width:16px}
+.srow.pick.sel b{color:var(--accent)}
+/* a list that can outgrow a short screen scrolls inside the section */
+.slist{display:flex;flex-direction:column;overflow-y:auto;min-height:0}
+.slist>.srow:first-child{border-top:0}
+.slist>.srow{min-height:clamp(34px,10.5vh,46px)}
+
+/* longer languages: the lobby's team text scrolls rather than being cut off, and the small
+   stat labels keep to their box */

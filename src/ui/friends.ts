@@ -10,7 +10,7 @@ import { roomsOf } from "../levels/rooms";
 import { WINGS } from "../levels/wings";
 import { M } from "../game/match";
 import { isCleared, S } from "../game/session";
-import { drawSeat } from "../render/draw";
+import { drawSeat } from "../render/menu-art";
 import { skinById } from "../render/skins";
 import { ACCENT } from "../render/theme";
 import { save } from "../storage/save";

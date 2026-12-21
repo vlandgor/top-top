@@ -215,14 +215,23 @@ export function safeAt(lv: Level, x: number, y: number, beat: number): SafeState
 // Danger depends only on the level and the beat, so each beat's map of deadly tiles is worked
 // out once and kept (1 = sentry, 2 = sweep). The solver asks millions of times; this makes
 // every ask after the first a lookup.
-const maskCache = new WeakMap<Level, Map<number, Uint8Array>>();
+const maskCache = new WeakMap<Level, Map<number, Uint8Array>>(), sweptCache = new WeakMap<Level, Map<number, Uint8Array>>();
+/** the tiles any sweep is deadly on at this beat, green tiles or not, by y * w + x */
+export function sweptAt(lv: Level, b: number): Uint8Array {
+  let byBeat = sweptCache.get(lv); if (!byBeat) sweptCache.set(lv, byBeat = new Map());
+  let m = byBeat.get(b);
+  if (!m) {
+    byBeat.set(b, m = new Uint8Array(lv.w * lv.h));
+    for (const sw of lv.sweeps) for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++)
+      if (sweepAt(sw, x, y, b, lv.w, lv.h).lethal) m[y * lv.w + x] = 2;
+  }
+  return m;
+}
 function dangerMap(lv: Level, b: number): Uint8Array {
   let byBeat = maskCache.get(lv); if (!byBeat) maskCache.set(lv, byBeat = new Map());
   let m = byBeat.get(b);
   if (!m) {
-    m = new Uint8Array(lv.w * lv.h);
-    for (const sw of lv.sweeps) for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++)
-      if (sweepAt(sw, x, y, b, lv.w, lv.h).lethal) m[y * lv.w + x] = 2;
+    m = sweptAt(lv, b).slice();
     // green tiles are safe from sweeps (sentries, set below, still hit)
     if (lv.safes.length) for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++)
       if (m[y * lv.w + x] === 2 && safeAt(lv, x, y, b).safe) m[y * lv.w + x] = 0;
@@ -231,6 +240,9 @@ function dangerMap(lv: Level, b: number): Uint8Array {
   }
   return m;
 }
+
+/** every tile at this tick, by y * w + x: 0 is safe. Shared and cached: don't change it */
+export function dangerAt(lv: Level, tick: number): Uint8Array { return dangerMap(lv, beatOf(lv, tick)); }
 
 /** is this tile deadly at this tick? the one rule every death goes through */
 export function lethalAt(lv: Level, x: number, y: number, tick: number): "" | "sentry" | "sweep" {

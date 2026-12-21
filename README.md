@@ -17,6 +17,7 @@ Needs Node 22.
 ```
 npm ci
 npm run dev        # local server with hot reload
+npm run check      # types and tests, quietly (npm run check quick: seconds)
 npm test           # rules tests, the solver proving every level can be beaten, and the music
 npm run build      # strict type-check, then a production build into dist/
 npm run solve      # level design: fewest presses and time for each level (npm run solve d3 r2)
@@ -42,16 +43,16 @@ On a phone: the button on each side of the board, or tap the left / right half o
 | `src/game/session.ts` | The live game around the rules: real time, input buffering, instant retry, attempts. |
 | `src/game/room.ts` | **Co-op rules**: 2-4 pairs on one board, shared lights and lives, respawns, the clock. |
 | `src/game/bot.ts` | Bot teammates: a short look-ahead over the rules, with Easy / Normal / Hard knobs. |
-| `src/game/economy.ts` | **The economy**: what levels and rooms cost and pay, as pure functions; every price is tuned here. |
+| `src/game/economy.ts` | Which modes are free. There is no in-game currency. |
 | `src/game/match.ts` | A live co-op room: countdown, the local player's and the bots' presses, results. |
 | `src/levels/` | The levels (ASCII maps plus hazard lists) and their parser; co-op rooms in `rooms.ts`. |
-| `src/render/` | Canvas, palette, the boot drawing and its skins, and drawing a frame. |
+| `src/render/` | Canvas, palette, boots and skins; the board (`draw.ts`), pictures on the menus (`menu-art.ts`), and glows drawn once and stamped (`sprites.ts`). |
 | `src/ui/` | Menus, level select, HUD, styles; the co-op lobby and results in `room.ts`; Customize in `skins.ts`. |
 | `src/input/` | Buttons, screen halves and keyboard. |
 | `src/audio/` | Synthesised sound: effects (`audio.ts`), the music's tracks and melodies as data (`score.ts`), and the player that keeps them on the game's beat (`music.ts`). |
 | `src/platform/` | Capacitor glue: the Android back button, app pause/resume, the dev channel. |
 | `src/i18n/` | Translations: one file per language, English the source; `t()` and `tn()` (plurals). |
-| `src/storage/` | The save (cleared levels, attempts, coins, settings) in localStorage, and the wallet (`wallet.ts`): every coin spent or earned goes through it. |
+| `src/storage/` | The save (cleared levels, attempts, settings) in localStorage, and the paid modes a player owns (`wallet.ts`). |
 | `tools/` | The dev-app shell, the level solver CLI, and the icon art. |
 
 ## Making levels

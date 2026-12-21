@@ -1,5 +1,5 @@
 import { sfx } from "../audio/audio";
-import { drawSeat } from "../render/draw";
+import { drawSeat } from "../render/menu-art";
 import { C } from "../render/theme";
 import { t } from "../i18n";
 import { fitCanvasEl, goMenu } from "./menus";

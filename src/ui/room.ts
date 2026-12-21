@@ -124,11 +124,6 @@ const fmt = (ticks: number) => t("secs", { n: (ticks * TICK_MS / 1000).toFixed(1
 const secs = (beats: number, d: LevelDef) => Math.round(beats * (d.beat || 4) * TICK_MS / 1000);
 
 // ---- what the shared modes / levels screens need to know about the team ----------------------
-/** the team's colours as dots, with its size, for the screen headers */
-export function teamChip(): string {
-  const n = teamSize();
-  return PLAYER_COLORS.slice(0, n).map(c => `<i style="--c:${c}"></i>`).join("") + `<span>${t("coop.nPlayers", { n })}</span>`;
-}
 /** the team's best clear of a room at its current size, in ticks */
 export const roomBest = (def: LevelDef): number | undefined => save.roomBest?.[bestKey(def.id, teamSize())];
 /** a room as this team would play it: its lights and lives depend on the team's size */

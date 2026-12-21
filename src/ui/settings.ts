@@ -2,7 +2,7 @@ import { musicOn, setMusic, setSound, sfx, soundOn } from "../audio/audio";
 import { isDone } from "../game/session";
 import { LEVELS } from "../levels/levels";
 import { IS_DEV } from "../platform/dev";
-import { drawSkinStage } from "../render/draw";
+import { drawSkinStage } from "../render/menu-art";
 import { mySkin } from "../render/skins";
 import { resetSave, save, writeSave } from "../storage/save";
 import { canUnlock, setUnlockAll, unlockAll } from "../storage/wallet";

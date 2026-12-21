@@ -76,6 +76,7 @@ export async function loadFriends(){
 
 /** add a friend by their code; asks them, or accepts if they already asked you */
 export async function addFriend(code: string): Promise<{ result: AddResult; name?: string }> {
+  if (!A.profile) return { result: "error" };
   const { data, error } = await backend().rpc("add_friend", { p_code: code });
   if (error) { console.warn("[friends]", error); return { result: "error" }; }
   const r = data as { result: AddResult; id?: string; name?: string };
@@ -85,6 +86,7 @@ export async function addFriend(code: string): Promise<{ result: AddResult; name
 
 /** add someone you played with by their id (their code isn't known on this phone): as addFriend */
 export async function addFriendById(id: string): Promise<{ result: AddResult; name?: string }> {
+  if (!A.profile) return { result: "error" };
   const { data, error } = await backend().rpc("add_friend_id", { p_id: id });
   if (error) { console.warn("[friends]", error); return { result: "error" }; }
   const r = data as { result: AddResult; id?: string; name?: string };
@@ -93,6 +95,7 @@ export async function addFriendById(id: string): Promise<{ result: AddResult; na
 }
 
 export async function answerFriend(id: string, accept: boolean): Promise<boolean> {
+  if (!A.profile) return false;
   const { error } = await backend().rpc("answer_friend", { p_from: id, p_accept: accept });
   if (error) { console.warn("[friends]", error); return false; }
   poke(id); await loadFriends();
@@ -101,6 +104,7 @@ export async function answerFriend(id: string, accept: boolean): Promise<boolean
 
 /** remove a friend, or cancel a request you sent */
 export async function removeFriend(id: string): Promise<boolean> {
+  if (!A.profile) return false;
   const { error } = await backend().rpc("remove_friend", { p_other: id });
   if (error) { console.warn("[friends]", error); return false; }
   poke(id); await loadFriends();

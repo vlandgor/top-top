@@ -1,4 +1,4 @@
-import { backend } from "./backend";
+import { backend, openBackend } from "./backend";
 
 // ---------------------------------------------------------------------------
 // ACCOUNT — who you are online. On first start the game signs in anonymously: a guest account
@@ -46,7 +46,7 @@ export function connect(): Promise<void> {
 async function run(){
   if (A.status !== "online") { A.status = "connecting"; changed(); }
   try {
-    const auth = backend().auth;
+    const auth = (await openBackend()).auth;
     let { data: { session } } = await auth.getSession();
     if (!session) {
       const { data, error } = await auth.signInAnonymously({ options: { data: { name: DEFAULT_NAME } } });

@@ -1,7 +1,7 @@
 import type { SkillId } from "./bot";
 
 // ---------------------------------------------------------------------------
-// MATCHMAKING — making a group of 4 for a dungeon (docs/dungeon-design.md). Pure: the clock
+// MATCHMAKING — making a group of 4 for a dungeon (docs/design/dungeon.md). Pure: the clock
 // comes in as `now` (seconds), and randomness as `rand`, so the tests step through it exactly.
 //
 //   idle    ── find ──▶ search ── the 4th player found ──▶ ready ── everyone ready ──▶ count ──▶ enter

@@ -2,7 +2,7 @@ import type { Level, LevelDef, Vec } from "../core/types";
 import { parseLevel } from "../levels/parse";
 
 // ---------------------------------------------------------------------------
-// WING — a part of the Dungeon (docs/dungeon-design.md): rooms joined by doors, played in one
+// WING — a part of the Dungeon (docs/design/dungeon.md): rooms joined by doors, played in one
 // sitting. Each room is an ordinary board with the ordinary rules; this file only knows the
 // map between them. Pure (no DOM, no save), so the tests and tools run it too.
 //

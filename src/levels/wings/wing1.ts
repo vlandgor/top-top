@@ -1,7 +1,7 @@
 import type { WingDef } from "../../game/wing";
 
 // ---------------------------------------------------------------------------
-// WING 1 — the first prototype wing of the Dungeon (docs/dungeon-design.md, build steps 1 and 3).
+// WING 1 — the first prototype wing of the Dungeon (docs/design/dungeon.md, build steps 1 and 3).
 // Nine rooms, from today's events. The shape:
 //
 //                     [lights] — [switch] =plate= [vault]  key, gem

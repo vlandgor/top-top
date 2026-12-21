@@ -9,7 +9,8 @@ import { gemsIn, roomOf, type WingDef, type WingState } from "../game/wing";
 import { E, msToTomorrow } from "../game/endless";
 import { objectiveMet, progress } from "../game/rules";
 import { save, writeSave } from "../storage/save";
-import { drawPreview, drawSeat, drawSkinThumb, drawWingMap } from "../render/draw";
+import { view } from "../render/canvas";
+import { drawSeat, drawSkinThumb, drawWingMap } from "../render/menu-art";
 import { WINGS } from "../levels/wings";
 import { mySkin } from "../render/skins";
 import { ACCENT, C, GOLD, SAFE } from "../render/theme";
@@ -59,6 +60,10 @@ export function show(id: string | null){
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
   queueMicrotask(fitText);                       // once the caller has filled the screen in
   $("ui").classList.toggle("on", !!id);
+  // under a menu the board keeps its last frame, blurred once, instead of being drawn and blurred every frame
+  document.documentElement.classList.toggle("menu", !!id);
+  if (id && !view.covered) view.stale = true;
+  view.covered = !!id;
   // the tab rail: on the main menu and the screens reached from it, where Play stays lit
   $("ui").classList.toggle("railed", !!id && RAILED.includes(id));
   const inLevel = !id || id === "sPause" || id === "sWin";
@@ -250,12 +255,6 @@ export function fitCanvasEl(cv: HTMLCanvasElement): { c: CanvasRenderingContext2
   return { c, w, h };
 }
 
-/** a level's live preview, drawn into a canvas */
-export function previewInto(id: string, p: { run: Run; t0: number }){
-  const f = fitCanvas(id);
-  if (f) drawPreview(f.c, f.w, f.h, p.run, performance.now() / 1000 - p.t0, TICK_MS);
-}
-
 /** every frame: the main menu (with the Rooms pane's previews), How to play and the sandbox */
 export function drawPreviews(){
   drawMenu();
@@ -396,7 +395,7 @@ export function syncHud(){
   at.classList.toggle("on", S.screen === "play" && r.tick < 12 && S.attempt > 1);
 }
 
-// ---- the Dungeon (game/wing.ts, docs/dungeon-design.md) ---------------------------------------
+// ---- the Dungeon (game/wing.ts, docs/design/dungeon.md) ---------------------------------------
 // A wing of rooms joined by doors. For now it is opened from Settings → Developer: the prototype.
 export const wingName = (w: WingDef): string => levelName({ id: w.id, name: w.name } as LevelDef);
 

@@ -14,7 +14,7 @@ import { presenceNow } from "./ui/friends";
 import { initParty } from "./net/party";
 import { initInvites } from "./ui/invites";
 import { initNamePanel } from "./ui/name";
-import { initCanvas, resize } from "./render/canvas";
+import { initCanvas, resize, view } from "./render/canvas";
 import { draw } from "./render/draw";
 import { drawPreviews, goMenu, initMenus, openAddLink, syncHud } from "./ui/menus";
 import { initDungeon, tickDungeon } from "./ui/dungeon";
@@ -30,7 +30,7 @@ function loop(ts: number){
   tickDungeon();
   tickIntro();
   updateMusic(transport());
-  draw();
+  if (!view.covered || view.stale) { draw(); view.stale = false; }
   syncHud();
   drawPreviews();
   requestAnimationFrame(loop);

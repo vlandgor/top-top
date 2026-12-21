@@ -111,7 +111,7 @@ export interface SafeDef {
  */
 export interface DoorDef { at: string; to: string; start?: string; lock?: string; plate?: string }
 
-/** what a dungeon room is for in its wing (docs/dungeon-design.md): it sets the pacing */
+/** what a dungeon room is for in its wing (docs/design/dungeon.md): it sets the pacing */
 export type RoomKind = "path" | "trial" | "puzzle" | "secret" | "boss";
 
 export interface LevelDef {

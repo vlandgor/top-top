@@ -34,7 +34,7 @@ describe("languages", () => {
 
   it("switch, fill in and pick plurals", () => {
     setLang("uk");
-    expect(t("lv.level", { n: 3 })).toBe("Рівень 3");
+    expect(t("lang.autoSub", { lang: "X" })).toContain("X");
     expect(tn("coop.lights", 1)).toBe("1 вогник");
     expect(tn("coop.lights", 3)).toBe("3 вогники");
     expect(tn("coop.lights", 7)).toBe("7 вогників");
