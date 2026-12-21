@@ -17,8 +17,8 @@ for friends and co-op. Made by Vlad (Playcebo Games).
 
 Search first, then read the part you need. These are big: `src/i18n/*.ts` (use
 `npm run -s strings`), `src/levels/*.ts` (generated data), `tools/lab/lab.ts`,
-`package-lock.json`. The Project's `claude/game-design.md` is a copy of `docs/design/`: with the
-repo at hand, read one file here instead.
+`package-lock.json`. The Project's `claude/game-design.md` is a copy of `docs/design/` that may
+lag behind: with the repo at hand, read one file here instead.
 
 | Working on | Code | In `docs/design/` |
 |---|---|---|

@@ -8,8 +8,9 @@ description: Check, commit, push and deploy Top Top to the Top Top Dev app. Use 
 1. Update the design file in `docs/design/` that the change touches.
 2. `npm run ship "What changed, for the player"` with a 10-minute timeout. It runs the checks,
    commits everything, pushes the branch and waits for the deploy. It refuses on `main`.
-3. If `docs/design/` changed: `npm run docs`, then save `dist/game-design.md` to the Project as
-   `claude/game-design.md` with `project_write` and `local_path`.
+3. The Project's `claude/game-design.md` is a copy that may lag behind. Saving over it prints the
+   whole doc, so sync it only when Vlad asks: `npm run docs`, then `project_write` with
+   `local_path` `dist/game-design.md`.
 
 Say it is live only after the script prints `Live in Top Top Dev`. The app picks it up when it is
 closed and opened again.
