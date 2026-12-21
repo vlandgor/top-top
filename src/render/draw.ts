@@ -7,7 +7,7 @@ import { plateDown, plateLeft, type DoorHolder } from "../game/doors";
 import { roomDoorOpen, roomMet, type Room } from "../game/room";
 import { safeAt, sentryAt, sweepAt, sweptAt } from "../game/hazards";
 import { itemLive } from "../game/rules";
-import { isEndless, RETRY_MS, S, tickF, type SwingAnim } from "../game/session";
+import { isEndless, isLastRoom, RETRY_MS, S, tickF, type SwingAnim } from "../game/session";
 import { BONUS_X, E } from "../game/endless";
 import { ctx as mainCtx, view } from "./canvas";
 import { stampBoot, type BootStyle } from "./boot";
@@ -115,8 +115,9 @@ export function draw(){
   if (isEndless()) drawBonus(r.lv);
   if (r.status === "play") drawNext(r.lv, r.boots, accentOf(r.lv.def));
   const skin = mySkin();
-  drawPair(r.lv, r.boots, S.anim, heading, (_who, lifted) => dead
+  drawPair(r.lv, r.boots, S.anim, heading, (who, lifted) => dead
     ? { ...DEAD_STYLE, glowSize: L.s * 0.5, skin }
+    : r.lv.def.wake && !S.woke[who] ? { ...ASLEEP_STYLE, skin }
     : playerStyle(YOU, lifted, skin));
   if (isEndless()) drawPops();
   ctx.restore();
@@ -143,17 +144,48 @@ export function drawPreview(c: CanvasRenderingContext2D, w: number, h: number, r
 function drawBoard(){
   const r = F.b, lv = r.lv, accent = accentOf(lv.def);
   const beatF = F.tf / lv.beat, beat = Math.floor(beatF), frac = beatF - beat;
+  const lit = lv.def.wake ? wakeLight(r) : 1, was = ctx.globalAlpha;
+  ctx.globalAlpha = was * lit;
   drawFloor(lv, frac, accent);
+  ctx.globalAlpha = was;
+  if (lv.def.wake) drawWoken(r, accent);
+  if (F.live && S.openedAt !== null && !M.active) drawOpening(lv);
   drawSweeps(lv, beatF);
-  drawItems(r, beat, accent);
+  if (!lv.def.wake) drawItems(r, beat, accent);
   if (lv.goal) drawGoal(lv.goal, accent);
   if (lv.doors.length) {
     // a solo run or a team's room: both hold their doors the same way (doors.ts)
     const team = "pairs" in r, h = r as unknown as DoorHolder;
     const room = r as unknown as Room, run = r as unknown as Run;
+    ctx.globalAlpha = was * lit;
     drawRoomThings(h, i => team ? roomDoorOpen(room, i) : doorOpen(run, i), team ? roomMet(room) : objectiveMet(run), team && room.pairs.length > 1);
+    ctx.globalAlpha = was;
   }
   drawSentries(lv, beat, frac);
+}
+
+/** a boot not woken yet: grey, unlit */
+const ASLEEP_STYLE: BootStyle = { body: "#3a4049", edge: "#5a626e", detail: "#20242a", glow: "#5a626e", glowSize: 0 };
+// ---- First Steps ---------------------------------------------------------------------------
+/** how lit the dark first room is, 0.14..1: each light found brings the floor up */
+function wakeLight(r: Board): number {
+  const step = 0.86 / Math.max(1, r.taken.length);
+  return r.taken.reduce((k, on, i) => k + (on ? step * ease((F.now - (F.picked.get(i) ?? -9)) / 0.6) : 0), 0.14);
+}
+/** the first room's lights are its tiles: each one lights up under the boot that found it */
+function drawWoken(r: Board, accent: string){
+  r.lv.items.forEach((it, i) => { if (r.taken[i]) glowPanel(it.x, it.y, rgba(accent, 0.4), L.s * 0.4, 0.17); });
+}
+/** the door has just opened: a wave of green runs over the floor from it; bigger after the test */
+function drawOpening(lv: Level){
+  const big = isLastRoom(lv), age = F.now - S.openedAt!;
+  if (age > (big ? 2.2 : 1)) return;
+  for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) {
+    const d = Math.min(...lv.doors.map(o => Math.hypot(o.x - x, o.y - y)));
+    let a = 0;
+    for (let k = 0; k < (big ? 3 : 1); k++) a = Math.max(a, 1 - Math.abs((age - k * 0.35) * 13 - d) / 1.6);
+    if (a > 0) panel(x, y, rgba(C.safe, (big ? 0.6 : 0.35) * a), 0, 0.17);
+  }
 }
 
 /**

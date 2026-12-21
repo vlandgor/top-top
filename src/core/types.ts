@@ -163,6 +163,8 @@ export interface LevelDef {
   /** plates ("x,y id") that hold doors open, and how many beats one holds alone. default 4 */
   plates?: string[];
   hold?: number;
+  /** First Steps: the floor is dark and the boots asleep until its lights are found */
+  wake?: boolean;
   /** an Endless board (levels/endless.ts): a hit ends the run instead of retrying */
   endless?: boolean;
   /** a one-line tip shown on the level's first attempt */

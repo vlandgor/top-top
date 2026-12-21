@@ -279,7 +279,7 @@ export function showPause(){
   $("bRestart").hidden = guest || (!M.active && isEndless());
   $("bPauseLevels").textContent = t(guest ? "coop.leaveTeam" : !M.active && isEndless() ? "endless.menu" : !M.active && S.wing ? "wing.leave" : "rm.title");
   if (!M.active && isEndless()) $("pauseName").textContent = t("endless");
-  if (!M.active && inFirstSteps()) $("bPauseLevels").textContent = t("intro.menu");
+  if (!M.active && inFirstSteps()) $("bPauseLevels").textContent = t("intro.skip");
   if (!M.active && S.wing) $("pauseName").textContent = `${wingName(S.wing.def)} · ${levelName(S.def!)}`;
   if (M.active && M.wing) { $("pauseName").textContent = `${wingName(M.wing.def)} · ${levelName(M.def!)}`; $("bPauseLevels").textContent = t("wing.leave"); }
   $("pauseTitle").textContent = t(M.active && M.net ? "pause.online" : "pause.title");
@@ -336,7 +336,7 @@ function onEndlessOver(){
 
 let toastTimer = 0;
 export function toast(text: string){
-  $("toast").classList.remove("coach");
+  $("toast").classList.remove("coach", "goal", "open");
   const t = $("toast");
   t.textContent = text; t.classList.toggle("on", !!text);
   clearTimeout(toastTimer);
@@ -383,6 +383,7 @@ export function syncHud(){
     return;
   }
   if (S.wing) { syncWingHud(r); return; }
+  $("hGoal").classList.remove("off");
   const [a, b] = progress(r);
   const v = r.lv.def.mode === "survival"
     ? t("secs", { n: Math.max(0, (b - a) * r.lv.beat * TICK_MS / 1000).toFixed(0) })
@@ -422,6 +423,8 @@ function syncWingHud(r: Run){
   const el = $("hGoalVal");
   if (el.textContent !== v) { el.textContent = v; fitHud(); }
   el.classList.toggle("open", open);
+  // First Steps counts its lights under the board instead (ui/intro.ts)
+  $("hGoal").classList.toggle("off", inFirstSteps());
   const at = $("attempt"), hits = t("wing.hits", { n: w.hits });
   if (at.textContent !== hits) at.textContent = hits;
   at.classList.toggle("on", S.screen === "play" && r.tick < 12 && w.hits > 0 && r.status === "play");
@@ -435,7 +438,8 @@ export function wingNote(n: WingNote){
     case "key": toast(t("wing.gotKey")); break;
     case "gem": toast(t("wing.gotGem", { a: n.found, b: n.of })); break;
     case "locked": toast(t("wing.locked")); break;
-    case "shut": toast(t("wing.shut")); break;
+    // First Steps always shows what opens its door
+    case "shut": if (!inFirstSteps()) toast(t("wing.shut")); break;
   }
 }
 

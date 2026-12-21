@@ -1,7 +1,7 @@
 import { sfx } from "../audio/audio";
 import { PLAYER_COLORS } from "../game/match";
 import { endlessOpen } from "../game/session";
-import { bestStreak, hasSkin, markSeen, NEEDS, newSkins, ownedSkins, progress, TIER_COLOR, tierOf, TIERS, type Tier } from "../game/unlocks";
+import { bestStreak, hasSkin, markSeen, NEEDS, newSkins, ownedSkins, progress, STARTERS, TIER_COLOR, tierOf, TIERS, type Tier } from "../game/unlocks";
 import { t, type Key } from "../i18n";
 import type { Mode } from "../core/types";
 import { isBoss, roomsOf } from "../levels/rooms";
@@ -250,6 +250,33 @@ function closeNew(wear: boolean){
   $("bootsNew").hidden = true;
   if ($("pBoots").classList.contains("on")) enterBoots();
   setTimeout(checkNewBoots, 250);             // the next one, if more came at once
+}
+
+// ---- Your first boots (ui/intro.ts): one of the three starter pairs ----------------------------
+/** fill the choice in and start it walking; `done` when a pair is taken */
+export function openPick(done: () => void){
+  let sel = skinById(save.skin);
+  const starters = STARTERS.map(skinById), t1 = performance.now() / 1000;
+  if (!starters.includes(sel)) sel = starters[0];
+  const row = $("pickRow");
+  row.replaceChildren(...starters.map(s => {
+    const b = document.createElement("button");
+    b.append(document.createElement("canvas"), Object.assign(document.createElement("b"), { textContent: s.name }));
+    b.onclick = () => { sfx("click"); sel = s; mark(); };
+    return b;
+  }));
+  const mark = () => [...row.children].forEach((b, i) => { b.classList.toggle("on", starters[i] === sel); b.setAttribute("aria-pressed", String(starters[i] === sel)); });
+  mark();
+  $("pickGo").onclick = () => { sfx("bonus"); save.skin = sel.id; writeSave(); done(); };
+  const draw = () => {
+    if (!row.isConnected || !$("sPick").classList.contains("on")) return;
+    [...row.children].forEach((b, i) => {
+      const f = fit(b.querySelector("canvas")!);
+      if (f) drawSkinStage(f.c, f.w, f.h, starters[i] === sel ? performance.now() / 1000 - t1 : 0, starters[i]);
+    });
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
 }
 
 export function initBoots(){

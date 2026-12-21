@@ -59,6 +59,8 @@ export const NEEDS: Record<string, { tier: Tier; need: Need }> = {
   ember: { tier: "pack", need: { kind: "pack", mode: "survival" } },
   tide: { tier: "pack", need: { kind: "pack", mode: "waves" } },
 };
+/** the pairs everyone has from the start */
+export const STARTERS = Object.keys(NEEDS).filter(id => NEEDS[id].tier === "starter");
 export const tierOf = (id: string): Tier => NEEDS[id]?.tier ?? "starter";
 
 const freeRooms = () => FREE_MODES.flatMap(m => roomsOf(m));

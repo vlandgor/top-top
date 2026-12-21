@@ -54,20 +54,33 @@ the in-game HUD's: dark, colour marks what matters, and the only filled button i
 ## The first launch
 
 A new player opens the game straight onto the board: no menu, no questions (`src/ui/intro.ts`,
-`src/levels/wings/first.ts`). **First Steps** is four tiny rooms joined by one-way doors, one idea
-each, with a line of advice under the board that stays until the next room:
+`src/levels/wings/first.ts`). **First Steps** is six small rooms. Each is a locked door and one
+skill that opens it: catching the room's lights takes the skill, so nobody gets through by mashing.
 
-| Room | Teaches | How the room makes sure |
-|---|---|---|
-| Walk | alternate the buttons | alternating reaches the door whichever boot goes first; the button to press next pulses |
-| Turn | the same button again turns the pair | the quickest way starts with R twice |
-| The edge | a boot steps back at the edge | a corridor two tiles wide with the door behind you: no way out without a step back |
-| Danger | red is deadly; wait, then go | one slow sentry between you and the door |
+| Room | Objective | Teaches | How the room makes sure |
+|---|---|---|---|
+| Wake up | Wake the boots, 2 | each button moves its boot | a dark floor and two grey boots; L pulses, then R, each lighting its tile and the floor |
+| Walk | Catch the lights, 3 | alternate the buttons | the lights are in a line; one button alone never reaches them |
+| Turn | 4 | the same button again turns the pair | the lights are around the pair, and either button goes round them all |
+| The edge | 2 | a boot steps back at the edge | a corridor two tiles wide with a light at each end: both need a step back |
+| Danger | 2 | red is deadly; wait, then go | one slow sentry, a light behind it and the door on your side: cross twice |
+| The test | 5 | all of it | two sentries, a light in the corner, no help |
 
-In Turn and The edge the next button starts to pulse after 5 s without a press or 10 presses, and
-even alternating blindly gets out in the end. The last door leads straight into **The Threshold,
-alone**, with no group search and no results between. Past The Long Hall a card says it is cleared:
-**Keep going**, or **Main menu**, seen for the first time. Leaving from pause goes to the menu at once.
+- **The objective** is a few words under the board with a pip per light (the HUD's own count is
+  hidden here). When the door opens it turns green, and a wave of green runs over the floor from the
+  door: three bigger ones and the win sound after the test.
+- **Help only when stuck:** after 5 s without a light, or 10 presses, the button to press next pulses
+  (`src/game/hint.ts`); after 12 s or 20 presses the room's tip replaces the objective. Near a sentry
+  no button pulses; the tip comes after 12 s or at the first hit.
+- Nothing can hurt you in the first four rooms, and even alternating blindly gets out of them.
+- **Pause → Skip tutorial** goes to the menu.
+
+After the test you **pick your boots** from the three starter pairs, and go straight on into **The
+Threshold, alone**, with no group search and no results between. Past The Long Hall a card says it is
+cleared: **Keep going**, or **Main menu**, seen for the first time.
+
+To come, after testing these on people: a room where a bot friend holds a plate for you, so a new
+player meets co-op.
 
 Closing the app midway comes back to the same room (`save.intro`). Anyone with progress never sees
 it. Reset progress brings it back at the next start; in the dev build, Settings → Developer →

@@ -4,11 +4,11 @@ import { playedDaily } from "./unlocks";
 import { roomsOf } from "../levels/rooms";
 import { sfx } from "../audio/audio";
 import { save, writeSave } from "../storage/save";
-import { advance, canPress, newRun, press } from "./rules";
+import { advance, canPress, newRun, objectiveMet, press } from "./rules";
 import { ownsMode, unlockAll } from "../storage/wallet";
 import { E, endlessStep, endlessTick, seedOf, startEndless, today } from "./endless";
 import { endlessLevel } from "../levels/endless";
-import { arrival, keepFinds, leaveRoom, newWing, roomOf, type WingDef, type WingState } from "./wing";
+import { arrival, END, keepFinds, leaveRoom, newWing, roomOf, type WingDef, type WingState } from "./wing";
 
 // ---------------------------------------------------------------------------
 // SESSION — the live game around the pure rules: real time, input buffering, instant retry,
@@ -50,6 +50,10 @@ export const S = {
   pickedAt: new Map<number, number>(),
   anim: null as SwingAnim | null,
   lastBeat: -1,
+  /** seconds at which this room's doors opened, for First Steps' wave of light; null before, or if they always were */
+  openedAt: null as number | null,
+  /** which boots have been pressed in this run (First Steps wakes them one by one) */
+  woke: [false, false] as [boolean, boolean],
   /** the last win was this room's first clear (for friends' Activity) */
   first: false,
   onWin: null as null | (() => void),
@@ -127,6 +131,7 @@ export function restart(){
   S.acc = 0;
   if (w) { noted.clear(); onDoor = -1; } S.buffered = 0; S.anim = null; S.deadAt = 0; S.wonAt = 0;
   S.pickedAt.clear(); S.lastBeat = -1;
+  S.openedAt = null; S.woke = [false, false];
   S.screen = "play";
 }
 
@@ -145,6 +150,7 @@ function doPress(who: Boot){
   const before = r.got;
   if (!press(r, who)) return;
   const back = r.last?.result === "back";
+  S.woke[who] = true;
   S.anim = { t0: S.now, idx: who, pivot, from, to: { ...r.boots[who] }, back };
   sfx(back ? "bump" : who ? "stepR" : "stepL");
   afterChange(before);
@@ -162,6 +168,11 @@ function afterChange(gotBefore: number){
     sfx("pick", r.got);
   }
   if (S.wing) wingFinds();
+  // First Steps: the skill opened the door, and it should feel like it
+  if (S.wing?.def.then && S.openedAt === null && S.lv!.items.length && r.status !== "dead" && objectiveMet(r)) {
+    S.openedAt = S.now;
+    sfx(isLastRoom(S.lv!) ? "win" : "bonus");
+  }
   if (r.status === "dead") onDeath();
   else if (r.status === "won") onWon();
 }
@@ -205,6 +216,9 @@ function bumpAttempts(){
   save.attempts[id] = (save.attempts[id] || 0) + 1;
   writeSave();
 }
+
+/** a room whose door is the end of its wing */
+export const isLastRoom = (lv: Level): boolean => lv.doors.some(d => d.to === END);
 
 /** advance real time; called every frame with seconds elapsed */
 export function update(dt: number){

@@ -15,7 +15,10 @@ LANGS = sys.argv[2].split(",") if len(sys.argv) > 2 else ["en","uk","fr","es","d
 SHOTS = len(sys.argv) > 1 and sys.argv[1] == "shots"
 IMPORTS = """const U=await import('/src/ui/menus.ts'),R=await import('/src/ui/room.ts'),L=await import('/src/levels/levels.ts'),
 RM=await import('/src/levels/rooms.ts'),G=await import('/src/game/session.ts'),MT=await import('/src/game/match.ts'),H=await import('/src/ui/howto.ts'),
-D=await import('/src/ui/dungeon.ts'),RS=await import('/src/ui/rooms.ts'),N=await import('/src/net/party.ts'),FR=await import('/src/net/friends.ts'),A=await import('/src/net/account.ts');"""
+D=await import('/src/ui/dungeon.ts'),RS=await import('/src/ui/rooms.ts'),N=await import('/src/net/party.ts'),FR=await import('/src/net/friends.ts'),A=await import('/src/net/account.ts'),IN=await import('/src/ui/intro.ts');"""
+# First Steps (ui/intro.ts): one of its rooms, and its tip as someone stuck sees it
+INTRO = "IN.startIntro(true); { const f=(await import('/src/levels/wings/first.ts')).FIRST, w=G.S.wing; w.st.room=f.rooms[%s].id; G.S.wing=w; const s=JSON.parse(JSON.stringify(w.st)); (await import('/src/storage/save.ts')).save.wings={first:s}; IN.startIntro(); }"
+TIP = "; G.S.run.tick+=100; IN.tickIntro(); G.S.run.tick+=100; IN.tickIntro()"
 FR_SETUP = """await (await import('/src/net/backend.ts')).openBackend(); A.A.profile={id:'me',name:'Vlad',code:'K7P4QX'}; A.A.status='online';
   const d=(h)=>new Date(Date.now()-h*3600e3).toISOString();
   FR.F.list=[{id:'r1',name:'Maximilian-Long',kind:'incoming',since:d(1),lastSeen:d(1)},{id:'p1',name:'Dad',kind:'friend',since:d(600),lastSeen:d(0)},
@@ -45,6 +48,13 @@ STATES = {
  "rooms-modes-locked": "G.S.paid=null; RS.goRooms(); document.querySelectorAll('.rmode')[3]?.click()",
  "rooms-group": "R.joinTeam('f1','Juno','normal'); R.joinTeam('f2','Bolt','hard'); RS.goRooms('sequence')",
  "play-hud": "U.play(L.levelsOf('sequence')[25])",
+ "first-goal": INTRO % "0",
+ "first-tip-walk": INTRO % "1" + TIP,
+ "first-tip-turn": INTRO % "2" + TIP,
+ "first-tip-edge": INTRO % "3" + TIP,
+ "first-tip-danger": INTRO % "4" + TIP,
+ "first-pause": INTRO % "1" + "; U.pauseAny()",
+ "first-pick": "IN.startIntro(true); G.S.wing.st={...G.S.wing.st,cleared:true}; IN.introRoom(); (await import('/src/ui/skins.ts')).openPick(()=>{}); U.show('sPick')",
  "pause": "U.play(L.levelsOf('sequence')[25]); U.pauseAny()",
  "win": "U.play(L.levelsOf('collect')[24]); G.S.reward=123456; G.S.onWin()",
  "endless-hud": "U.playEndless(true)",
