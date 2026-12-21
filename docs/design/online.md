@@ -122,7 +122,7 @@ measures the host's clock with a few pings (the quickest round trip wins) and ag
 The host sends the room, the seats, the seed and a start moment 3.5 s ahead; the countdown on
 every phone ends on that moment, so tick 0, and every sentry, is the same everywhere.
 
-- **Only presses travel**, each with its tick. Your own pair answers your finger at once; the
+- **Only presses travel**, each with its tick and its place in it (a pair can press up to 3 times a tick). Your own pair answers your finger at once; the
   host also sends the bots' presses (only the host runs bots).
 - **Rollback:** a press that arrives for a tick already played rolls the room back to that tick
   (snapshots of the last 64 ticks, 8 s) and plays it again with the press in it. Presses within

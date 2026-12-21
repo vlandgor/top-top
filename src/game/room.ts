@@ -1,6 +1,6 @@
 import type { Boot, Level, Vec } from "../core/types";
 import { beatOf, lethalAt } from "./hazards";
-import { itemLive, nextTileOf } from "./rules";
+import { fits, itemLive, nextTileOf } from "./rules";
 import { doorIsOpen, doorUnder, newPlates, stepOnFinds } from "./doors";
 
 // ---------------------------------------------------------------------------
@@ -25,7 +25,7 @@ import { doorIsOpen, doorUnder, newPlates, stepOnFinds } from "./doors";
 // Plates hold a door only while someone stands on them. When the lives run out the room is
 // lost, and the match starts it over from its door.
 //
-// Every player gets at most one press per tick, like solo. Who presses doesn't matter to these
+// Every player gets at most PRESSES_PER_TICK presses a tick, like solo. Who presses doesn't matter to these
 // rules: the match (match.ts) feeds presses from the local player and from bots, and later
 // from the network, all through pressPair().
 // ---------------------------------------------------------------------------
@@ -39,6 +39,8 @@ export interface Pair {
   boots: [Vec, Vec];
   start: [Vec, Vec];
   lastMoveTick: number;
+  /** presses in that tick so far */
+  burst: number;
   moves: number;
   last: { boot: Boot; result: "move" | "back" } | null;
   /** false while waiting to respawn */
@@ -87,7 +89,7 @@ export function newRoom(lv: Level, players: number, opts: { starts?: [Vec, Vec][
   if (players < 1 || players > starts.length) throw new Error(`${lv.def.id}: room has ${starts.length} starts, not ${players}`);
   const pairs: Pair[] = starts.slice(0, players).map(s => ({
     boots: [{ ...s[0] }, { ...s[1] }], start: s,
-    lastMoveTick: -1, moves: 0, last: null,
+    lastMoveTick: -1, burst: 0, moves: 0, last: null,
     alive: true, backAt: 0, diedAt: null, cause: "", deaths: 0, got: 0, home: false,
   }));
   const room: Room = {
@@ -104,7 +106,7 @@ export function teamLives(lv: Level, players: number): number { return Math.ceil
 
 export function canPressPair(room: Room, i: number): boolean {
   const p = room.pairs[i];
-  return room.status === "play" && p.alive && !p.home && p.lastMoveTick !== room.tick;
+  return room.status === "play" && p.alive && !p.home && fits(p, room.tick);
 }
 
 /** a player presses one of their boots. false if not allowed this tick */
@@ -113,6 +115,7 @@ export function pressPair(room: Room, i: number, who: Boot): boolean {
   const p = room.pairs[i], t = nextTileOf(room.lv, p.boots, who);
   p.boots[who] = { x: t.x, y: t.y };
   p.last = { boot: who, result: t.back ? "back" : "move" };
+  p.burst = p.lastMoveTick === room.tick ? p.burst + 1 : 1;
   p.lastMoveTick = room.tick; p.moves++;
   resolveRoom(room);
   return true;

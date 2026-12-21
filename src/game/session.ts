@@ -39,7 +39,7 @@ export const S = {
   run: null as Run | null,
   /** ms into the current tick */
   acc: 0,
-  /** a press that arrived while this tick's press was used: 0 none, 1 left, 2 right */
+  /** a press that arrived when this tick had taken all it can: 0 none, 1 left, 2 right */
   buffered: 0 as 0 | 1 | 2,
   attempt: 1,
   /** seconds, from the frame loop */

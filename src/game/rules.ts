@@ -5,7 +5,8 @@ import { doorIsOpen, doorUnder, newPlates, stepOnFinds } from "./doors";
 
 // ---------------------------------------------------------------------------
 // RULES — the whole game in pure functions. Time moves in ticks; hazards step once per beat
-// (lv.beat ticks). The player gets at most one press per tick. The live game (session.ts)
+// (lv.beat ticks). A press plays the moment it comes, up to PRESSES_PER_TICK a tick;
+// the solver only ever needs one. The live game (session.ts)
 // and the solver (solver.ts) both drive these, so whatever the solver proves, a player can do.
 //
 // Movement, based on Chick Mates (applyJump in chick-mates-sandbox):
@@ -29,7 +30,7 @@ export function newRun(lv: Level, opts: { start?: readonly [Vec, Vec]; keys?: re
     lv, tick: 0,
     boots: [{ ...st[0] }, { ...st[1] }],
     taken: lv.items.map(() => false), got: 0, nextOrder: 1,
-    status: "play", cause: "", lastMoveTick: -1, moves: 0, last: null,
+    status: "play", cause: "", lastMoveTick: -1, burst: 0, moves: 0, last: null,
     keys: [...(opts.keys || [])], gems: lv.gems.map(() => false), exit: -1, solved: !!opts.solved, ...newPlates(lv),
   };
   resolve(r);
@@ -60,7 +61,15 @@ export function nextTileOf(lv: Level, boots: readonly [Vec, Vec], who: Boot): Ve
   return { ...mv, back: true, ahead };            // unreachable on a 2x2 board or bigger
 }
 
-export function canPress(r: Run): boolean { return r.status === "play" && r.lastMoveTick !== r.tick; }
+/**
+ * How many presses one tick takes. Two quick thumbs often land in the same 125 ms, and a press
+ * must never wait for the next tick to show: the feel of the game is in it. Three is 24 a
+ * second, more than hands can do; past it (a stuck key, a script) presses wait.
+ */
+export const PRESSES_PER_TICK = 3;
+/** whether another press fits in this tick, for a solo run or a pair in a room */
+export const fits = (p: { lastMoveTick: number; burst: number }, tick: number): boolean => p.lastMoveTick !== tick || p.burst < PRESSES_PER_TICK;
+export function canPress(r: Run): boolean { return r.status === "play" && fits(r, r.tick); }
 
 /** press a boot's button. false if not allowed this tick */
 export function press(r: Run, who: Boot): boolean {
@@ -68,6 +77,7 @@ export function press(r: Run, who: Boot): boolean {
   const t = nextTile(r, who);
   r.boots[who] = { x: t.x, y: t.y };
   r.last = { boot: who, result: t.back ? "back" : "move" };
+  r.burst = r.lastMoveTick === r.tick ? r.burst + 1 : 1;
   r.lastMoveTick = r.tick; r.moves++;
   resolve(r);
   return true;

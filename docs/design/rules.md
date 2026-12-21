@@ -20,8 +20,9 @@ Based on Chick Mates (`applyJump` in chick-mates-sandbox):
 ## Time
 
 The game is deterministic, in **ticks** of 125 ms. Hazards step once per **beat** (4 ticks by
-default, 120 bpm; per level). The player can press at most once per tick; a press during a
-used tick is buffered to the next one. (Chick Mates is turn-based; Top Top keeps its own beat
+default, 120 bpm; per level). **A press moves the boot at once**, never at the
+next tick: a tick takes up to 3 presses (24 a second, more than hands can do), so two quick
+thumbs in the same tick both count. The swing is drawn in 60 ms, most of it in the first frame. (Chick Mates is turn-based; Top Top keeps its own beat
 clock so hazards move in real time.) The clock starts when the level loads, like
 Geometry Dash; dying restarts the level in about 0.4 s (or at once on the next tap).
 

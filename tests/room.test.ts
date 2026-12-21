@@ -43,9 +43,11 @@ describe("co-op rules", () => {
     expect(r.pairs[1].boots[1]).toEqual({ x: 2, y: 1 });
   });
 
-  it("each player gets one press per tick, independently", () => {
+  it("each player gets three presses per tick, independently", () => {
     const lv = room([".....", ".....", "....o"], ["0,1 1,1", "3,1 4,1"]);
     const r = newRoom(lv, 2);
+    expect(pressPair(r, 0, 0)).toBe(true);
+    expect(pressPair(r, 0, 1)).toBe(true);
     expect(pressPair(r, 0, 0)).toBe(true);
     expect(pressPair(r, 0, 1)).toBe(false);
     expect(pressPair(r, 1, 0)).toBe(true);

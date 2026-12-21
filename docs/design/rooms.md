@@ -133,6 +133,6 @@ is seeded, so a match replays the same way.
 ### Toward online play
 
 The rules (`src/game/room.ts`) don't know who presses: the local player, bots and later
-remote players all go through `pressPair()`, at most once per tick per pair. The game is
+remote players all go through `pressPair()`, at most 3 times per tick per pair. The game is
 deterministic, so online play can be lockstep: send presses tagged with their tick, not
 positions.

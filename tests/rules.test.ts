@@ -28,12 +28,20 @@ describe("movement", () => {
     expect(r.boots).toEqual([{ x: 1, y: 1 }, { x: 2, y: 1 }]);
   });
 
-  it("allows one press per tick", () => {
-    const r = newRun(open(["....", ".AB.", "...."]));
-    expect(press(r, 0)).toBe(true);
-    expect(press(r, 1)).toBe(false);
-    advance(r);
-    expect(press(r, 1)).toBe(true);
+  it("plays quick presses at once, up to three in a tick, exactly as if they came one a tick", () => {
+    const fast = newRun(open(["......", ".AB...", "......"])), slow = newRun(open(["......", ".AB...", "......"]));
+    for (const who of [0, 1, 0] as const) { expect(press(fast, who)).toBe(true); press(slow, who); advance(slow); }
+    expect(fast.boots).toEqual(slow.boots);
+    expect(press(fast, 1)).toBe(false);
+    advance(fast);
+    expect(press(fast, 1)).toBe(true);
+  });
+  it("a press onto a deadly tile kills at once, also as the second in its tick", () => {
+    const r = newRun(open(["....", ".AB.", "...."], { sentries: [{ path: "2,0" }] }));
+    // whichever press steps on it, the run ends there and takes no more
+    for (let i = 0; i < 40 && r.status === "play"; i++) { press(r, 0); press(r, 1); if (r.status === "play") advance(r); }
+    expect(r.status).toBe("dead");
+    expect(press(r, 0)).toBe(false);
   });
 
   it("off the edge: the boot steps back around the other one, and nothing flips", () => {

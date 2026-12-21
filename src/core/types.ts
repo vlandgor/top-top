@@ -240,6 +240,8 @@ export interface Run {
   status: RunStatus;
   cause: "" | "sentry" | "sweep" | "order";
   lastMoveTick: number;
+  /** presses in that tick so far (at most PRESSES_PER_TICK, rules.ts) */
+  burst: number;
   moves: number;
   /** what the last press did */
   last: { boot: Boot; result: "move" | "back" } | null;

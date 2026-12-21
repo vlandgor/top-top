@@ -245,7 +245,7 @@ export function startRoom(def: LevelDef){
 // ---- playing online: the host starts, every phone plays the same room (game/match.ts) -------
 const net: MatchNet = {
   now: netNow,
-  press: (tick, pair, boot) => partySend("press", { t: tick, p: pair, b: boot }),
+  press: (tick, pair, boot, n) => partySend("press", { t: tick, p: pair, b: boot, n }),
   over: r => partySend("over", { f: {
     tick: r.tick, status: r.status === "won" ? "won" : "lost", why: r.why, lives: r.lives, got: r.got,
     pairs: r.pairs.map(p => ({ got: p.got, deaths: p.deaths })),
@@ -279,7 +279,7 @@ onPartyMsg("start", m => {
   startOnline(def, onlineSlots(m.seats as SeatWire[], false), Number(m.seed), Number(m.startAt), false, net);
   enterRoom();
 });
-onPartyMsg("press", m => remotePress(Number(m.t), Number(m.p), Number(m.b) as Boot));
+onPartyMsg("press", m => remotePress(Number(m.t), Number(m.p), Number(m.b) as Boot, Number(m.n ?? 0)));
 onPartyMsg("over", m => { if (m.from === P.hostId) hostOver(m.f as Final); });
 onPartyMsg("stop", m => {
   if (P.role !== "guest" || m.from !== P.hostId) return;

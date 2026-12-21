@@ -32,7 +32,7 @@ interface Frame { b: Board; tf: number; now: number; live: boolean; picked: Map<
 let F: Frame;
 let ctx: CanvasRenderingContext2D = mainCtx;
 
-const SWING_S = 0.09;              // seconds a swing takes to draw
+const SWING_S = 0.06;              // seconds a swing takes to draw: most of the way in its first frame
 const HUD_TOP = 44, BOTTOM = 24;   // room for the HUD chips and the hint line
 
 interface Layout { s: number; ox: number; oy: number }
@@ -91,8 +91,12 @@ function outline(x: number, y: number, color: string, width: number, inset = 0.1
 }
 const ease = (k: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
 
+/** how far a boot turns toward its facing this frame: the same speed at 60 and 120 frames a second */
+let turnK = 0.6, drawnAt = 0;
 export function draw(){
   ctx = mainCtx;
+  const now = M.active ? M.now : S.now;
+  turnK = 1 - Math.exp(-55 * Math.min(0.05, Math.max(0, now - drawnAt))); drawnAt = now;
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, view.w, view.h);
   if (M.active) { drawRoom(); return; }
   const r = S.run; if (!r) return;
@@ -390,7 +394,7 @@ function drawPair(lv: Level, boots: [Vec, Vec], anim: SwingAnim | null, head: nu
     const want = Math.atan2(t.y - p.y, t.x - p.x);
     let dh = want - head[who];
     while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
-    head[who] += dh * 0.35;
+    head[who] += dh * turnK;
     const face = F.live ? head[who] : want;
     const st = style(who, who === lift);
     const scale = 1 + (who === lift ? 0.18 * liftK : 0);

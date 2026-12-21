@@ -6,6 +6,7 @@ import { forPlayers } from "../levels/rooms";
 import { save, writeSave } from "../storage/save";
 import { Bot, SKILLS, type SkillId } from "./bot";
 import { advanceRoom, canPressPair, newRoom, pressPair, type Room } from "./room";
+import { PRESSES_PER_TICK } from "./rules";
 import { TICK_MS, type SwingAnim, type WingNote } from "./session";
 import { arrivals, keepFinds, leaveRoom, newWing, roomOf, type WingDef, type WingState } from "./wing";
 
@@ -38,8 +39,8 @@ export interface Slot { kind: SlotKind; skill: SkillId; name?: string; id?: stri
 export interface MatchNet {
   /** this phone's clock, in the host's milliseconds */
   now(): number;
-  /** tell the others about a press: your own, or (host) a bot's */
-  press(tick: number, pair: number, boot: Boot): void;
+  /** tell the others about a press: your own, or (host) a bot's; `n`, which one of the pair's in that tick */
+  press(tick: number, pair: number, boot: Boot, n: number): void;
   /** the host's room ended: tell everyone the result */
   over?(r: Room): void;
 }
@@ -89,8 +90,8 @@ export const M = {
   host: true,
   /** online: tick 0, on the shared clock (ms) */
   startAt: 0,
-  /** online: every press so far, by tick, then pair */
-  inputs: new Map<number, Map<number, Boot>>(),
+  /** online: every press so far, by tick, then pair, in the order that pair made them */
+  inputs: new Map<number, Map<number, Boot[]>>(),
   /** online: the room at the start of each recent tick, before its presses */
   snaps: new Map<number, Room>(),
   /** online, a guest: the host's result, once it has come */
@@ -167,28 +168,39 @@ export function matchInput(who: Boot){
 function press(i: number, who: Boot){
   if (!M.net) { doPress(i, who); return; }
   const tick = M.room!.tick;
-  if (addInput(tick, i, who)) M.net.press(tick, i, who);
+  const n = M.inputs.get(tick)?.get(i)?.length ?? 0;
+  if (addInput(tick, i, who, n)) M.net.press(tick, i, who, n);
 }
 
-/** online: a press from another phone */
-export function remotePress(tick: number, pair: number, who: Boot){
+/** online: a press from another phone: that pair's `n`th in the tick, from 0 */
+export function remotePress(tick: number, pair: number, who: Boot, n = 0){
   if (!M.active || !M.net || !M.room || pair === M.you || pair < 0 || pair >= M.slots.length) return;
-  addInput(tick, pair, who);
+  addInput(tick, pair, who, n);
 }
 
 /** record a press for a tick and play it: now if it's this tick's newest, else by rolling back.
- *  false if that pair already pressed in that tick */
-function addInput(tick: number, pair: number, who: Boot): boolean {
+ *  false if it is known already. Within a tick, presses go in pair order, then in the order each
+ *  pair made them, on every phone */
+function addInput(tick: number, pair: number, who: Boot, n: number): boolean {
   const r = M.room!;
+  if (!(n >= 0 && n < PRESSES_PER_TICK)) return false;
   let at = M.inputs.get(tick);
-  if (at?.has(pair)) return false;
+  if (at?.get(pair)?.[n] !== undefined) return false;
   if (!at) M.inputs.set(tick, at = new Map());
-  at.set(pair, who);
+  let own = at.get(pair);
+  if (!own) at.set(pair, own = []);
+  const newest = n === own.length;                         // else it fills a gap: a later one came first
+  own[n] = who;
   if (tick > r.tick) return true;                          // early: played when that tick comes
   const later = [...at.keys()].some(p => p > pair);
-  if (tick === r.tick && !later) { doPress(pair, who); return true; }
+  if (tick === r.tick && newest && !later) { doPress(pair, who); return true; }
   rollback(tick);
   return true;
+}
+
+/** a tick's presses in the order every phone plays them */
+function* pressesAt(tick: number): Generator<[number, Boot]> {
+  for (const [p, own] of [...(M.inputs.get(tick) ?? [])].sort((a, b) => a[0] - b[0])) for (const b of own) if (b !== undefined) yield [p, b];
 }
 
 /** play the room again from a past tick with every press known now; effects for what changed */
@@ -199,7 +211,7 @@ function rollback(from: number){
   const snap = M.snaps.get(t); if (!snap) return;
   const r = cloneRoom(snap);
   for (;;) {
-    for (const [p, b] of [...(M.inputs.get(t) ?? [])].sort((a, b) => a[0] - b[0])) pressPair(r, p, b);
+    for (const [p, b] of pressesAt(t)) pressPair(r, p, b);
     if (t >= to || r.status !== "play") break;
     advanceRoom(r); t++;
     M.snaps.set(t, cloneRoom(r));
@@ -233,8 +245,9 @@ function cloneRoom(r: Room): Room {
 function doPress(i: number, who: Boot){
   const r = M.room!, p = r.pairs[i];
   const pivot = { ...p.boots[1 - who] }, from = { ...p.boots[who] };
-  track(() => pressPair(r, i, who));
-  if (p.lastMoveTick !== r.tick) return;
+  let moved = false;
+  track(() => { moved = pressPair(r, i, who); });
+  if (!moved) return;
   const back = p.last?.result === "back";
   M.anims[i] = { t0: M.now, idx: who, pivot, from, to: { ...p.boots[who] }, back };
   if (i === M.you) sfx(back ? "bump" : who ? "stepR" : "stepL");     // only your own steps click
@@ -298,8 +311,7 @@ function stepOnline(){
   M.inputs.delete(r.tick - ROLLBACK - 8);
   if (r.status !== "play") return;
   if (Math.floor(r.tick / r.lv.beat) !== beat) sfx("beat", beat + 1);
-  const early = M.inputs.get(r.tick);
-  if (early) for (const [p, b] of [...early].sort((a, b) => a[0] - b[0])) doPress(p, b);
+  for (const [p, b] of [...pressesAt(r.tick)]) doPress(p, b);
   if (M.host) botsTurn();
   if (M.buffered && canPressPair(M.room!, M.you)) { const b = M.buffered; M.buffered = 0; press(M.you, b === 1 ? 0 : 1); }
 }

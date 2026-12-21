@@ -77,6 +77,7 @@ canvas{display:block}
 .pad::before{content:"";position:absolute;top:10%;bottom:10%;width:2px;border-radius:2px;pointer-events:none;
   background:linear-gradient(transparent,currentColor 25%,currentColor 75%,transparent);box-shadow:0 0 10px currentColor;
   opacity:var(--a);transition:opacity .1s}
+.pad.hit::before{transition:none}                       /* lights at once, fades after */
 #bLeft::before{left:7px}
 #bRight::before{right:7px}
 .pad b{font-size:26px;font-weight:850;line-height:1;color:var(--txt);opacity:.9}
