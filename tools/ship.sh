@@ -22,7 +22,7 @@ for _ in $(seq 1 60); do
     [ "$result" = success ] && { echo "Live in Top Top Dev: ${sha:0:7}"; exit 0; }
     echo "DEPLOY $result"; gh run view "$id" -R vlandgor/top-top --log-failed 2>/dev/null | cut -f3- | grep -iE "error|fail|✗|×" | head -20; exit 1
   fi
-  [ -z "$id" ] && [ $((++none)) -ge 6 ] && { echo "No deploy started: check GitHub Actions"; exit 1; }
+  [ -z "$id" ] && [ $((++none)) -ge 6 ] && { echo "No deploy started. Expected if only docs, skills or the Lab changed; otherwise check GitHub Actions"; exit 0; }
   sleep 10
 done
 echo "Still deploying after 10 minutes: gh run list -R vlandgor/top-top"; exit 1

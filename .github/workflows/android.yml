@@ -15,6 +15,8 @@ name: Android build
 on:
   push:
     branches: [main]
+    # what the game doesn't use needs no build
+    paths-ignore: ["docs/**", "**.md", ".claude/**", "tools/lab/**"]
   pull_request:
   workflow_dispatch:
     inputs:

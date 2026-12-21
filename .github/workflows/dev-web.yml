@@ -13,6 +13,8 @@ name: Dev web build
 on:
   push:
     branches: ["**"]
+    # what the game doesn't use needs no build
+    paths-ignore: ["docs/**", "**.md", ".claude/**", "tools/lab/**"]
   workflow_dispatch:
 
 permissions:
